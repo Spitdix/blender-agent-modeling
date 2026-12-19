@@ -1,11 +1,11 @@
-"""measure : remesure un FBX livré, dans un Blender vide, sans aucun .blend.
+"""measure: re-measures a delivered FBX in an empty Blender, without any .blend.
 
-Usage :
-    Blender -b --factory-startup --python measure.py -- <piece.fbx> <sortie.json>
+Usage:
+    Blender -b --factory-startup --python measure.py -- <piece.fbx> <output.json>
 
-Le JSON a le format de measures.json (repère du jeu, mètres), plus un bloc « fbx » :
-réglages d'axes lus dans le fichier et objets dont la rotation ou l'échelle ne sont pas neutres.
-Les positions sont celles que Unity donnera à l'import (voir modelkit.export_fbx).
+The JSON has the measures.json format (game axes, metres), plus an "fbx" block:
+axis settings read from the file, and objects whose rotation or scale is not neutral.
+Positions are the ones Unity will give at import (see modelkit.export_fbx).
 """
 
 import json
@@ -18,14 +18,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import modelkit  # noqa: E402
 from io_scene_fbx import parse_fbx  # noqa: E402
 
-# Axes d'un FBX « Y haut, main droite » et unité = mètre : ce que modelkit.export_fbx écrit.
+# Axes of a "Y up, right-handed" FBX with unit = metre: what modelkit.export_fbx writes.
 EXPECTED = {"UpAxis": 1, "UpAxisSign": 1, "FrontAxis": 2, "FrontAxisSign": 1,
            "CoordAxis": 0, "CoordAxisSign": 1, "UnitScaleFactor": 100.0}
 
 
 def _to_unity(v):
-    """Point monde Blender après import du FBX -> position dans Unity.
-    L'import remet le FBX (x, y, z) en Blender (x, -z, y) ; Unity inverse x."""
+    """Blender world point after FBX import -> position in Unity.
+    Import turns the FBX (x, y, z) into Blender (x, -z, y); Unity flips x."""
     return (-v[0], v[2], -v[1])
 
 
@@ -34,7 +34,7 @@ def _enfants(elem, name):
 
 
 def fbx_raw(path):
-    """Lit le fichier sans l'importer : réglages globaux et transformations des objets."""
+    """Reads the file without importing it: global settings and object transforms."""
     root, _ = parse_fbx.parse(str(path))
     reglages = {}
     for p in _enfants(_enfants(root, b"GlobalSettings")[0], b"Properties70")[0].elems:
@@ -52,12 +52,12 @@ def fbx_raw(path):
                 if cle in (b"Lcl Scaling", b"GeometricScaling") and any(abs(v - 1) > 1e-4 for v in valeurs):
                     non_neutres.append("%s : %s %s" % (name, cle.decode(), list(valeurs)))
     ecarts = {k: reglages.get(k) for k, v in EXPECTED.items() if reglages.get(k) != v}
-    # Unity ne suit pas un chemin d'image hors du projet : image non embarquée ou chemin absolu d'image = échec.
-    # Le chemin du .blend dans l'en-tête ne gêne pas l'import : avertissement, corrigé au prochain export.
+    # Unity does not follow an image path outside the project: image not embedded or absolute image path = failure.
+    # The .blend path in the header does not affect import: warning, fixed at the next export.
     absolus = modelkit.fbx_absolute_paths(root)
     vides = modelkit.fbx_empty_images(root)
-    voisines = modelkit.fbx_sibling_images(root, path)      # Unity ne lie que le PNG voisin
-    avertissements = ["chemin absolu hors images (en-tête), corrigé au prochain export : " + t for t in absolus["others"]]
+    voisines = modelkit.fbx_sibling_images(root, path)      # Unity only links the PNG next to the FBX
+    avertissements = ["absolute path outside images (header), fixed at the next export: " + t for t in absolus["others"]]
     return {"settings": reglages, "non_neutral_models": non_neutres,
             "absolute_image_paths": absolus["images"], "images_not_embedded": vides,
             "sibling_images": voisines, "warnings": avertissements,
@@ -66,7 +66,7 @@ def fbx_raw(path):
 
 def measure_fbx(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.scene.render.fps, bpy.context.scene.render.fps_base = 30, 1.0   # les clips sont à 30 images par seconde
+    bpy.context.scene.render.fps, bpy.context.scene.render.fps_base = 30, 1.0   # clips run at 30 frames per second
     bpy.ops.import_scene.fbx(filepath=str(path))
     objects = sorted(bpy.context.scene.objects, key=lambda o: o.name)
     racines = [o for o in objects if o.parent is None]
@@ -100,7 +100,7 @@ def measure_fbx(path):
 if __name__ == "__main__":
     fbx, sortie = sys.argv[sys.argv.index("--") + 1:][:2]
     if not pathlib.Path(sortie).is_absolute():
-        sys.exit("measure.py : chemin absolu exigé pour le fichier de sortie (reçu %r)" % sortie)
+        sys.exit("measure.py: the output file needs an absolute path (got %r)" % sortie)
     m = measure_fbx(fbx)
     pathlib.Path(sortie).write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print("MESURE %s : %s m, %d triangles, fbx conforme = %s" % (

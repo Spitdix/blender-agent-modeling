@@ -1,14 +1,14 @@
-"""modelkit : bibliothèque commune des scripts de pièces 3D.
+"""modelkit: shared library for 3D model scripts.
 
-Blender 5.3, sans interface :
+Blender 5.3, headless:
     Blender -b --factory-startup --python build.py -- --renders
 
-REPÈRE. Tout ce qu'on passe à modelkit (positions, tailles) est en repère du jeu :
-x vers la droite, y vers le haut, z vers la sortie, en mètres.
-Dans Blender, le même point s'écrit (x, y, z)_blender = (x, z, y)_jeu : on échange y et z.
-En bpy ou bmesh brut, on est en repère Blender : convertir avec modelkit.to_blender(x, y, z).
+AXES. Everything passed to modelkit (positions, sizes) is in game axes:
+x to the right, y up, z forward, in metres.
+In Blender, the same point is written (x, y, z)_blender = (x, z, y)_game: y and z are swapped.
+In raw bpy or bmesh you are in Blender axes: convert with modelkit.to_blender(x, y, z).
 
-Auto-test : Blender -b --factory-startup --python modelkit.py
+Self-test: Blender -b --factory-startup --python modelkit.py
 """
 
 import argparse
@@ -24,24 +24,24 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-# ------------------------------------------------------------------ repère
+# ------------------------------------------------------------------ axes
 
 def to_blender(x, y=None, z=None):
-    """Point, vecteur ou taille du repère du jeu -> Vector en repère Blender."""
+    """Point, vector or size in game axes -> Vector in Blender axes."""
     if y is None:
         x, y, z = x
     return Vector((x, z, y))
 
 
 def to_game(v):
-    """Vector Blender (scène de travail) -> tuple en repère du jeu."""
+    """Blender Vector (working scene) -> tuple in game axes."""
     return (v[0], v[2], v[1])
 
 
-# ------------------------------------------------------------------ scène
+# ------------------------------------------------------------------ scene
 
 def empty_scene():
-    """Scène vide, unités métriques, 1 unité = 1 m."""
+    """Empty scene, metric units, 1 unit = 1 m."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
     s.unit_settings.system = "METRIC"
@@ -50,14 +50,14 @@ def empty_scene():
 
 
 def _monde(ob):
-    """Matrice monde calculée à la main (matrix_world n'est pas à jour sans interface)."""
+    """World matrix computed by hand (matrix_world is stale when headless)."""
     if ob.parent is None:
         return ob.matrix_basis.copy()
     return _monde(ob.parent) @ ob.matrix_parent_inverse @ ob.matrix_basis
 
 
 def set_parent(ob, parent):
-    """Parente sans déplacer : ob.location reste une position monde."""
+    """Parents without moving: ob.location stays a world position."""
     monde = _monde(ob)
     ob.parent = parent
     ob.matrix_parent_inverse = _monde(parent).inverted()
@@ -73,14 +73,14 @@ def _lier(ob, parent):
 
 
 def root(name):
-    """Objet vide à l'origine : le pivot de la pièce. Tout le reste lui est parenté."""
+    """Empty object at the origin: the pivot of the piece. Everything else is parented to it."""
     ob = bpy.data.objects.new(name, None)
     ob.empty_display_size = 0.25
     return _lier(ob, None)
 
 
 def empty(name, position, parent=None):
-    """Point d'accroche (objet vide) à une position du repère du jeu."""
+    """Attachment point (empty object) at a position in game axes."""
     ob = bpy.data.objects.new(name, None)
     ob.empty_display_type = "PLAIN_AXES"
     ob.empty_display_size = 0.1
@@ -89,7 +89,7 @@ def empty(name, position, parent=None):
 
 
 def descendants(ob):
-    """ob et tous ses enfants, parents d'abord."""
+    """ob and all its children, parents first."""
     sortie = [ob]
     for enfant in sorted(ob.children, key=lambda o: o.name):
         sortie += descendants(enfant)
@@ -98,7 +98,7 @@ def descendants(ob):
 
 # ------------------------------------------------------------------ couleurs
 
-# Palette d'exemple : remplacez-la par celle de votre projet (nom -> #RRGGBB).
+# Example palette: replace it with your project's (name -> #RRGGBB).
 PALETTE = {
     "dark_brown": "#4A2C1D",
     "brown": "#7A4B2E",
@@ -126,7 +126,7 @@ def _lineaire(hex_code):
 
 
 def mat_hex(hex_code, name=None):
-    """Matériau uni pour une teinte donnée par une fiche ('#RRGGBB'). Pas de texture."""
+    """Flat material for a colour given as '#RRGGBB'. No texture."""
     hex_code = hex_code.upper()
     name = name or "hex_" + hex_code[1:]
     m = bpy.data.materials.get(name)
@@ -134,7 +134,7 @@ def mat_hex(hex_code, name=None):
         return m
     m = bpy.data.materials.new(name)
     couleur = _lineaire(hex_code)
-    m.diffuse_color = couleur          # rendu de contrôle
+    m.diffuse_color = couleur          # check render
     if m.node_tree is None:
         m.use_nodes = True
     bsdf = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
@@ -149,7 +149,7 @@ def mat_hex(hex_code, name=None):
 
 
 def mat(name):
-    """Matériau uni de la palette, par son nom (voir PALETTE)."""
+    """Flat material from the palette, by name (see PALETTE)."""
     return mat_hex(PALETTE[name], name)
 
 
@@ -183,12 +183,12 @@ def _biseau_bm(bm, radius, segments, angle_min):
 
 
 def box(name, size, center=None, base=None, radius=None, segments=2, mat=None, parent=None):
-    """Boîte arrondie. taille = (largeur x, hauteur y, profondeur z).
+    """Rounded box. size = (width x, height y, depth z).
 
-    centre : centre du volume ; ou base : centre de la face du dessous (pièce posée).
-    Sans l'un ni l'autre : posée au sol, à l'origine.
-    rayon : arrondi des arêtes ; None = 5 % de la plus petite cote ; 0 = arêtes vives.
-    L'origine de l'objet est au centre du volume.
+    center: centre of the volume; or base: centre of the bottom face (piece standing on it).
+    With neither: standing on the ground, at the origin.
+    radius: edge rounding; None = 5 % of the smallest dimension; 0 = sharp edges.
+    The object's origin is at the centre of the volume.
     """
     lx, hy, pz = size
     if center is None:
@@ -202,7 +202,7 @@ def box(name, size, center=None, base=None, radius=None, segments=2, mat=None, p
     return _objet(name, bm, center, mat, parent)
 
 
-_AXES = {  # axe du jeu -> rotation qui couche l'axe Z de Blender dessus
+_AXES = {  # game axis -> rotation that lays Blender's Z axis onto it
     "y": Matrix.Identity(3),
     "x": Matrix.Rotation(math.radians(90), 3, "Y"),
     "z": Matrix.Rotation(math.radians(-90), 3, "X"),
@@ -211,11 +211,11 @@ _AXES = {  # axe du jeu -> rotation qui couche l'axe Z de Blender dessus
 
 def cylinder(name, radius, height, axis="y", center=None, base=None, top_radius=None,
              arrondi=None, vertices=24, segments=2, mat=None, parent=None):
-    """Cylindre arrondi (cône tronqué si rayon_haut), d'axe x, y ou z du jeu.
+    """Rounded cylinder (truncated cone if top_radius), along game axis x, y or z.
 
-    hauteur : longueur le long de l'axe. centre : milieu de l'axe ; ou base : centre du
-    bout bas (côté négatif de l'axe). arrondi : None = 5 % de la plus petite cote ; 0 = vif.
-    L'origine de l'objet est au milieu de l'axe : c'est le pivot d'une pièce qui tourne.
+    height: length along the axis. center: middle of the axis; or base: centre of the
+    lower end (negative side of the axis). Rounding: None = 5 % of the smallest dimension; 0 = sharp.
+    The object's origin is at the middle of the axis: the pivot of a rotating part.
     """
     haut = radius if top_radius is None else top_radius
     if center is None:
@@ -232,12 +232,12 @@ def cylinder(name, radius, height, axis="y", center=None, base=None, top_radius=
 
 
 def lathe(name, profile, axis="y", center=(0.0, 0.0, 0.0), vertices=24, mat=None, parent=None):
-    """Solide de révolution autour d'un axe du jeu.
+    """Solid of revolution around a game axis.
 
-    profil : liste de (rayon, hauteur le long de l'axe), dans l'ordre du contour.
-    Un rayon 0 ferme en pointe. Pour une pièce creuse (entonnoir, cuve), le profil monte
-    par l'extérieur et redescend par l'intérieur. Les bouts ouverts sont bouchés à plat.
-    L'origine de l'objet est en « centre », hauteur 0 du profil.
+    profile: list of (radius, height along the axis), in outline order.
+    A radius of 0 closes to a point. For a hollow piece (funnel, tank), the profile goes up
+    the outside and back down the inside. Open ends are capped flat.
+    The object's origin is at "center", height 0 of the profile.
     """
     bm = bmesh.new()
     anneaux = []
@@ -268,17 +268,17 @@ def lathe(name, profile, axis="y", center=(0.0, 0.0, 0.0), vertices=24, mat=None
 
 def extrude(name, outline, height, axis="y", base=(0.0, 0.0, 0.0), radius=None, segments=2,
              mat=None, parent=None):
-    """Contour plan épaissi le long d'un axe du jeu (languette, plaque, pale, came).
+    """Flat outline thickened along a game axis (tab, plate, blade, cam).
 
-    contour : liste de points 2D dans le plan perpendiculaire à l'axe, relatifs à « base » :
-    (x, z) pour axe "y", (x, y) pour axe "z", (y, z) pour axe "x". Sens indifférent.
-    Contour simple (sans croisement) ; un contour concave est permis.
-    hauteur : épaisseur vers le côté positif de l'axe, à partir de « base ».
-    rayon : arrondi des arêtes ; None = 5 % de la plus petite cote ; 0 = vif.
-    L'origine de l'objet est en « base ».
+    outline: list of 2D points in the plane perpendicular to the axis, relative to "base":
+    (x, z) for axis "y", (x, y) for axis "z", (y, z) for axis "x". Any winding.
+    Simple outline (no self-crossing); concave is allowed.
+    height: thickness toward the positive side of the axis, from "base".
+    radius: edge rounding; None = 5 % of the smallest dimension; 0 = sharp.
+    The object's origin is at "base".
     """
     outline = list(outline[:-1] if tuple(outline[0]) == tuple(outline[-1]) else outline)
-    assert len(outline) >= 3, "extruder : il faut au moins 3 points"
+    assert len(outline) >= 3, "extrude: at least 3 points are needed"
     k = "xyz".index(axis)
     autres = [i for i in range(3) if i != k]
 
@@ -305,14 +305,14 @@ def extrude(name, outline, height, axis="y", base=(0.0, 0.0, 0.0), radius=None, 
 
 
 def mesh(name, vertices, faces, mat=None, parent=None, face_materials=None):
-    """Maillage libre. sommets en repère du jeu (monde), faces = listes d'indices.
-    materiaux_faces : un nom de matériau par face (plusieurs couleurs dans un seul maillage) ;
-    sinon mat pour tout l'objet. Le sens des faces est indifférent.
-    L'origine de l'objet reste à l'origine du monde : voir origine()."""
+    """Free mesh. vertices in game axes (world), faces = lists of indices.
+    face_materials: one material name per face (several colours in one mesh);
+    otherwise mat for the whole object. Face winding does not matter.
+    The object's origin stays at the world origin: see set_origin()."""
     bm = bmesh.new()
     vs = [bm.verts.new(to_blender(s)) for s in vertices]
     noms = list(dict.fromkeys(face_materials)) if face_materials else []
-    assert not noms or len(face_materials) == len(faces), "maillage : un matériau par face"
+    assert not noms or len(face_materials) == len(faces), "mesh: one material per face"
     for n, f in enumerate(faces):
         face = bm.faces.new([vs[i] for i in f])
         if noms:
@@ -324,23 +324,23 @@ def mesh(name, vertices, faces, mat=None, parent=None, face_materials=None):
 
 
 def ring(name, sections, mat=None, parent=None):
-    """Maillage bouclé sur lui-même, sans bouchons : jante, tore, bague, trémie à coins ronds.
-    sections : contours fermés de même nombre de points (x, y, z), en repère du jeu, dans
-    l'ordre du tour ; la dernière section est reliée à la première."""
+    """Mesh looped onto itself, without caps: rim, torus, ring, hopper with round corners.
+    sections: closed outlines with the same number of points (x, y, z), in game axes, in
+    order around the loop; the last section is linked to the first."""
     n, m = len(sections[0]), len(sections)
-    assert m >= 3 and all(len(c) == n for c in sections), "anneau : 3 sections au moins, de même longueur"
+    assert m >= 3 and all(len(c) == n for c in sections), "ring: at least 3 sections, of the same length"
     faces = [(k * n + i, k * n + (i + 1) % n, (k + 1) % m * n + (i + 1) % n, (k + 1) % m * n + i)
              for k in range(m) for i in range(n)]
     return mesh(name, [q for c in sections for q in c], faces, mat=mat, parent=parent)
 
 
 def planar_uv(ob, axes=("x", "z"), minimum=None, maximum=None, name="UVMap"):
-    """UV par projection plane en repère du jeu, indépendante du pivot.
+    """UVs by planar projection in game axes, independent of the pivot.
 
-    axes : les deux axes du jeu qui donnent u et v (("x", "z") = vu de dessus, v le long de z).
-    minimum, maximum : coins du cadre projeté sur 0..1 ; par défaut la boîte de l'objet
-    (UV plein cadre, pour une plaque ou une étiquette). Pour une bande qui défile, donner
-    le cadre d'une case : minimum=(-0.35, -0.5), maximum=(0.35, 0.5).
+    axes: the two game axes that give u and v (("x", "z") = seen from above, v along z).
+    minimum, maximum: corners of the frame projected onto 0..1; by default the object's box
+    (full-frame UVs, for a plate or a label). For a scrolling belt, give
+    the frame of one tile: minimum=(-0.35, -0.5), maximum=(0.35, 0.5).
     """
     i, j = "xyz".index(axes[0]), "xyz".index(axes[1])
     monde = _monde(ob)
@@ -359,8 +359,8 @@ def planar_uv(ob, axes=("x", "z"), minimum=None, maximum=None, name="UVMap"):
 
 
 def bevel(ob, radius=None, segments=2, angle_min=30):
-    """Arrondit les arêtes vives d'un objet (angle entre faces > angle_min degrés).
-    rayon None = 5 % de la plus petite cote de l'objet."""
+    """Rounds the sharp edges of an object (angle between faces > angle_min degrees).
+    radius None = 5 % of the object's smallest dimension."""
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     if radius is None:
@@ -373,7 +373,7 @@ def bevel(ob, radius=None, segments=2, angle_min=30):
 
 
 def boolean(ob, tool, operation="DIFFERENCE", keep_tool=False):
-    """Opération booléenne appliquée tout de suite (DIFFERENCE, UNION, INTERSECT)."""
+    """Boolean operation applied at once (DIFFERENCE, UNION, INTERSECT)."""
     m = ob.modifiers.new("booleen", "BOOLEAN")
     m.object = tool
     m.operation = operation
@@ -392,7 +392,7 @@ def boolean(ob, tool, operation="DIFFERENCE", keep_tool=False):
 
 
 def join(objects, name=None):
-    """Fond plusieurs objets maillés en un seul (le premier), matériaux conservés."""
+    """Merges several mesh objects into one (the first), materials kept."""
     cible = objects[0]
     inverse = _monde(cible).inverted()
     materiaux = []
@@ -413,7 +413,7 @@ def join(objects, name=None):
         tmp.free()
         bm.from_mesh(me)
         bpy.data.meshes.remove(me)
-    cible.data.materials.clear()       # avant to_mesh : clear() remet les indices des faces à 0
+    cible.data.materials.clear()       # before to_mesh: clear() resets face indices to 0
     for m in materiaux:
         cible.data.materials.append(m)
     bm.to_mesh(cible.data)
@@ -426,8 +426,8 @@ def join(objects, name=None):
 
 
 def set_origin(ob, position):
-    """Place l'origine (le pivot) de l'objet à une position du jeu, sans bouger sa forme.
-    À faire avant de lui parenter des enfants."""
+    """Moves the object's origin (its pivot) to a game position, without moving its shape.
+    Do it before parenting children to it."""
     local = _monde(ob).inverted() @ to_blender(position)
     ob.data.transform(Matrix.Translation(-local))
     ob.matrix_basis = ob.matrix_basis @ Matrix.Translation(local)
@@ -452,7 +452,7 @@ def _hex(m):
 
 
 def _decoupe(sujet, masque):
-    """Sutherland-Hodgman : polygone 2D « sujet » découpé par le triangle 2D « masque »."""
+    """Sutherland-Hodgman: 2D "subject" polygon clipped by the 2D "mask" triangle."""
     sens = 1.0 if ((masque[1][0] - masque[0][0]) * (masque[2][1] - masque[0][1])
                    - (masque[1][1] - masque[0][1]) * (masque[2][0] - masque[0][0])) > 0 else -1.0
     for i in range(3):
@@ -473,7 +473,7 @@ def _decoupe(sujet, masque):
 
 
 def _dedans(arbre, point):
-    """Le point est-il dans cette coque ? Parité des traversées, sur trois rayons (majorité)."""
+    """Is the point inside this shell? Crossing parity, over three rays (majority)."""
     voix = 0
     for direction in ((0.5377, 0.7071, 0.4592), (-0.6311, 0.2673, 0.7282), (0.3015, -0.9045, 0.3015)):
         direction, set_origin, n = Vector(direction).normalized(), point, 0
@@ -486,23 +486,23 @@ def _dedans(arbre, point):
     return voix >= 2
 
 
-COPLANAR = 2.5e-3     # deux faces à moins de 2,5 mm l'une de l'autre sont « dans le même plan » (Unity scintille dès 2 mm)
-COPLANAR_COS = 0.9999   # et leurs normales à moins de 0,8° (0.999 : 2,6°, pour chercher les faces presque coplanaires)
+COPLANAR = 2.5e-3     # two faces less than 2.5 mm apart are "in the same plane" (Unity flickers from 2 mm)
+COPLANAR_COS = 0.9999   # and their normals less than 0.8° apart (0.999: 2.6°, to look for nearly coplanar faces)
 
 
 def _coplanaires(plans, sol):
-    """Faces dans le même plan à 2,5 mm près, tournées du même côté, de deux matériaux différents,
-    qui se recouvrent : elles scintillent dans Unity (1 mm d'écart
-    ne suffit pas, 2 mm non plus). Toutes les orientations, tous les objets de la pièce.
-    - aire : recouvrement visible, en m2 ; 0 attendu, écart au-delà de 1 cm2 (0,0001).
-    - aire_au_sol : recouvrement de faces horizontales posées au sol (cachées par le sol), à part.
-    - aire_cachee : recouvrement enfoui dans une coque (un point pris 0,5 mm devant les deux faces
-      est dans une coque fermée, n'importe laquelle, testée coque par coque), à part.
-    - aire_totale : la somme des trois, tout ce qui est coplanaire (à comparer au calcul de Unity).
-    plans : triangles en repère du jeu, (objet, matériau, normale sortante, distance, 3 points, coque).
-    Limite : « même plan » = normales à moins de 0,8° et tous les sommets à 2,5 mm du plan de
-    l'autre ; deux grandes faces inclinées de 1° l'une sur l'autre (flancs inclinés d'un cadre)
-    ne sont pas comptées. Un point de test par paire de triangles, au centre du recouvrement."""
+    """Faces in the same plane within 2.5 mm, facing the same way, of two different materials,
+    that overlap: they flicker in Unity (a 1 mm gap
+    is not enough, 2 mm neither). Every orientation, every object of the piece.
+    - area: visible overlap, in m2; 0 expected, an issue beyond 1 cm2 (0.0001).
+    - area_on_ground: overlap of horizontal faces lying on the ground (hidden by it), counted apart.
+    - area_hidden: overlap buried inside a shell (a point taken 0.5 mm in front of both faces
+      is inside a closed shell, any of them, tested shell by shell), counted apart.
+    - area_total: the sum of the three, everything coplanar (to compare with Unity's figure).
+    plans: triangles in game axes, (object, material, outward normal, distance, 3 points, shell).
+    Limit: "same plane" = normals within 0.8° and every vertex within 2.5 mm of the other's
+    plane; two large faces tilted 1° from each other (sloped sides of a frame)
+    are not counted. One test point per pair of triangles, at the centre of the overlap."""
     empty = {"area": 0.0, "pairs": 0, "examples": [], "area_on_ground": 0.0, "area_hidden": 0.0, "area_total": 0.0}
     if len({p[1] for p in plans}) < 2:
         return empty
@@ -519,7 +519,7 @@ def _coplanaires(plans, sol):
     arbres = {}
 
     def cache(point):
-        if not arbres:                       # une fois, au premier recouvrement trouvé
+        if not arbres:                       # once, at the first overlap found
             from mathutils.bvhtree import BVHTree
             par_coque = {}
             for p in plans:
@@ -568,14 +568,14 @@ def _coplanaires(plans, sol):
 
 
 def survey(objects, conversion, root_ob=None):
-    """Mesure une liste d'objets. conversion : point monde Blender -> repère du jeu.
-    Sert à modelkit.measures (scène de travail) et à measure.py (FBX réimporté)."""
+    """Measures a list of objects. conversion: Blender world point -> game axes.
+    Used by modelkit.measures (working scene) and by measure.py (re-imported FBX)."""
     bpy.context.view_layer.update()
     tous_min, tous_max = [math.inf] * 3, [-math.inf] * 3
     sortie = {"objects": [], "empties": [], "bones": []}
     materiaux = {}
-    plans = []            # triangles en repère du jeu : (objet, matériau, normale sortante, distance, 3 points, coque)
-    zero = Vector(conversion((0.0, 0.0, 0.0)))        # la conversion peut être un miroir (FBX relu) : il retourne les normales
+    plans = []            # triangles in game axes: (object, material, outward normal, distance, 3 points, shell)
+    zero = Vector(conversion((0.0, 0.0, 0.0)))        # the conversion can be a mirror (re-read FBX): it flips the normals
     sens = 1.0 if Matrix([Vector(conversion(e)) - zero for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]).determinant() > 0 else -1.0
     total = 0
     for o in objects:
@@ -606,11 +606,11 @@ def survey(objects, conversion, root_ob=None):
         bm.from_mesh(me)
         bm.transform(monde)
         ouvertes = sum(1 for e in bm.edges if len(e.link_faces) != 2)
-        bmesh.ops.triangulate(bm, faces=bm.faces[:])     # sans effet sur une pièce livrée, déjà triangulée
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])     # no effect on a delivered piece, already triangulated
         volume = bm.calc_volume(signed=True)
         nulles = sum(1 for f in bm.faces if f.calc_area() < 1e-10)
         noms = [m.name if m else "" for m in me.materials] or [""]
-        coque, reste = {}, set(bm.faces)              # coques = morceaux d'un seul tenant, par les arêtes
+        coque, reste = {}, set(bm.faces)              # shells = connected pieces, through edges
         while reste:
             pile, numero = [reste.pop()], (o.name, len(coque))
             while pile:
@@ -642,11 +642,11 @@ def survey(objects, conversion, root_ob=None):
             "origin": _arrondi(pos),
             "materials": [m.name for m in me.materials if m is not None],
             "scale_applied": rot.angle < 1e-5 and all(abs(c - 1) < 1e-5 for c in ech),
-            "open_edges": ouvertes,            # 0 = maillage fermé
-            "volume": round(volume, 5),             # négatif = normales vers l'intérieur
+            "open_edges": ouvertes,            # 0 = closed mesh
+            "volume": round(volume, 5),             # negative = normals pointing inward
             "suspect_normal_corners": douteux,      # 0 attendu
-            "zero_area_triangles": nulles,         # 0 attendu (sommets alignés sur une face)
-            "non_triangle_polygons": sum(1 for p in me.polygons if len(p.vertices) != 3),  # 0 : livré triangulé
+            "zero_area_triangles": nulles,         # 0 expected (vertices aligned on a face)
+            "non_triangle_polygons": sum(1 for p in me.polygons if len(p.vertices) != 3),  # 0: delivered triangulated
         })
     if total:
         sortie["bbox"] = {"min": _arrondi(tous_min), "max": _arrondi(tous_max),
@@ -654,17 +654,17 @@ def survey(objects, conversion, root_ob=None):
     sortie["triangles"] = total
     sortie["coplanar"] = _coplanaires(plans, tous_min[1] if total else 0.0)
     sortie["materials"] = [{"name": n, "hex": h} for n, h in sorted(materiaux.items())]
-    # Couleurs de la pièce (règle conseillée : 4 au plus, toutes de PALETTE). Un indicateur lumineux
-    # (objet nommé Indicator*) ne compte pas.
+    # Colours of the piece (suggested rule: 4 at most, all from PALETTE). An indicator light
+    # (object named Indicator*) does not count.
     teintes = sorted({materiaux[m] for o in sortie["objects"] if not o["name"].lower().startswith("indicator")
                       for m in o["materials"] if m in materiaux})
-    sortie["colors"] = {"excluding_indicators": teintes, "count": len(teintes),                # 4 au plus
+    sortie["colors"] = {"excluding_indicators": teintes, "count": len(teintes),                # 4 at most
                           "off_palette": [h for h in teintes if h not in PALETTE.values()]}  # vide attendu
     return sortie
 
 
 def measures(root_ob, id=None, batch=None, assumptions=None):
-    """JSON de mesures de la pièce, en repère du jeu et en mètres."""
+    """Measures JSON of the piece, in game axes and metres."""
     r = survey(descendants(root_ob), to_game, root_ob)
     return {
         "id": id or root_ob.name,
@@ -687,7 +687,7 @@ def measures(root_ob, id=None, batch=None, assumptions=None):
 # ------------------------------------------------------------------ livraison
 
 def _appliquer(mailles):
-    """Applique et retire les modificateurs de ces objets."""
+    """Applies and removes the modifiers of these objects."""
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     for o in mailles:
@@ -702,10 +702,10 @@ def _appliquer(mailles):
 
 
 def _trianguler(bm):
-    """Le maillage livré est triangulé ici, une fois : Unity reçoit ces triangles-là et ne
-    retriangule rien (sa propre triangulation faisait des éclats d'aire nulle
-    sur les faces à sommet aligné, et un volume différent sur les quads non plans).
-    Avant : les sommets alignés au milieu d'une arête droite (2 arêtes, même direction) sont dissous."""
+    """The delivered mesh is triangulated here, once: Unity receives these triangles and
+    retriangulates nothing (its own triangulation left zero-area slivers
+    on faces with aligned vertices, and a different volume on non-planar quads).
+    Before that, aligned vertices in the middle of a straight edge (2 edges, same direction) are dissolved."""
     alignes = []
     for v in bm.verts:
         if len(v.link_edges) == 2 and all(len(f.verts) > 3 for f in v.link_faces):
@@ -718,19 +718,19 @@ def _trianguler(bm):
     avant = {f: f.normal.copy() for f in bm.faces if len(f.verts) > 3}
     carte = bmesh.ops.triangulate(bm, faces=list(avant))["face_map"]
     bm.normal_update()
-    # une face à trou (contour relié au trou par deux arêtes confondues) peut donner des triangles
-    # retournés, qui se recouvrent : vu sur un FBX relu (0,48 m2 à l'envers)
+    # a face with a hole (outline linked to the hole by two coincident edges) can yield flipped
+    # triangles that overlap: seen on a re-read FBX (0.48 m2 inside out)
     retournes = sum(1 for t, f in carte.items() if t.calc_area() > 1e-10 and t.normal.dot(avant[f]) < 0)
-    assert not retournes, "%d triangle(s) retourné(s) à la triangulation : découper la face à trou" % retournes
+    assert not retournes, "%d triangle(s) flipped by triangulation: split the face with a hole" % retournes
 
 
 def _normaliser(objects, sharp_angle):
-    """Modificateurs appliqués, maillage triangulé, lissage, échelle 1 et rotation 0 partout."""
+    """Modifiers applied, mesh triangulated, shading, scale 1 and rotation 0 everywhere."""
     mailles = [o for o in objects if o.type == "MESH"]
     for o in mailles:
         if o.data.users > 1:
             o.data = o.data.copy()
-    _appliquer([o for o in mailles if o.modifiers])   # les modificateurs de la pièce d'abord
+    _appliquer([o for o in mailles if o.modifiers])   # the piece's modifiers first
     for o in mailles:
         limite = math.radians(o.get("sharp_angle", sharp_angle))
         bm = bmesh.new()
@@ -760,7 +760,7 @@ def _normaliser(objects, sharp_angle):
 
 
 def _demi_tour(objects):
-    """Tourne toute la pièce d'un demi-tour autour de la verticale (exact, réversible)."""
+    """Turns the whole piece half a turn around the vertical (exact, reversible)."""
     r = Matrix.Diagonal((-1.0, -1.0, 1.0, 1.0))
     for o in objects:
         o.location.x, o.location.y = -o.location.x, -o.location.y
@@ -770,17 +770,17 @@ def _demi_tour(objects):
 
 
 def export_fbx(objects, path):
-    """Le SEUL endroit qui règle l'export vers Unity.
+    """The ONLY place that sets the export to Unity.
 
-    But : dans Unity, sans réglage à l'import, échelle 1, rotation 0, +Y haut, +Z sortie,
-    pivot au sol.
-    - Réglage classique Blender -> Unity (avant -Z, haut Y, transformation appliquée,
-      échelle « unités FBX ») : un point Blender (x, y, z) arrive dans Unity en (-x, z, -y).
-    - La scène de travail est en (x, z, y)_jeu : on la tourne d'un demi-tour le temps de
-      l'export, et le point arrive en (x, z, y) = repère du jeu.
-    Vérifié : relecture du FBX par measure.py (auto-test), puis import de la pièce témoin
-    (examples/axes-test-piece) dans Unity 6, réglages par défaut de l'importeur : échelle 1,
-    rotation 0, positions, pivots et normales exacts. Ne pas modifier sans refaire ce test.
+    Goal: in Unity, with default import settings, scale 1, rotation 0, +Y up, +Z forward,
+    pivot on the ground.
+    - Usual Blender -> Unity setting (forward -Z, up Y, apply transform,
+      "FBX units" scale): a Blender point (x, y, z) arrives in Unity at (-x, z, -y).
+    - The working scene is in (x, z, y)_game: it is turned half a turn during
+      export, and the point arrives at (x, z, y) = game axes.
+    Checked: FBX re-read by measure.py (self-test), then import of the axes test piece
+    (examples/axes-test-piece) in Unity 6, default importer settings: scale 1,
+    rotation 0, exact positions, pivots and normals. Do not change without redoing this test.
     """
     for o in bpy.context.view_layer.objects:
         o.select_set(o in objects)
@@ -804,13 +804,13 @@ def export_fbx(objects, path):
 
 
 def _chemins_courts():
-    """Textures : l'exporteur FBX de Blender écrit toujours le chemin absolu de l'image (FileName,
-    Filename, Path), même quand il l'embarque. Unity ne trouve pas ce chemin hors du projet et
-    importe le matériau sans texture, sans message. Le temps de l'export,
-    seul le nom du fichier est écrit, et l'image est embarquée dans le FBX (embed_textures, qui
-    demande path_mode COPY). Vérifié : le FBX copié seul dans un dossier vide se relit avec sa
-    texture. L'en-tête (Original|ApplicationNativeFile) ne garde lui aussi que le nom du .blend.
-    Renvoie la fonction qui rétablit l'exporteur."""
+    """Textures: Blender's FBX exporter always writes the image's absolute path (FileName,
+    Filename, Path), even when it embeds it. Unity does not find that path outside the project and
+    imports the material without its texture, silently. During export,
+    only the file name is written, and the image is embedded in the FBX (embed_textures, which
+    needs path_mode COPY). Checked: the FBX copied alone into an empty folder re-reads with its
+    texture. The header (Original|ApplicationNativeFile) also keeps only the .blend's name.
+    Returns the function that restores the exporter."""
     from io_scene_fbx import export_fbx_bin
     set_origin, compose = export_fbx_bin._gen_vid_path, export_fbx_bin.elem_props_compound
 
@@ -829,17 +829,17 @@ def _chemins_courts():
 
 
 def material_images(objects):
-    """Noms des images que les matériaux des maillages utilisent (nœuds Image Texture)."""
+    """Names of the images used by the meshes' materials (Image Texture nodes)."""
     return sorted({n.image.name for o in objects if o.type == "MESH" for m in o.data.materials
                    if m is not None and m.node_tree is not None for n in m.node_tree.nodes
                    if n.type == "TEX_IMAGE" and n.image is not None})
 
 
 def fbx_absolute_paths(fbx_root):
-    """Chemins absolus (avec au moins un dossier) d'un FBX lu par parse_fbx, hors contenu des images
-    embarquées, rangés en deux listes : « images » (nœuds Texture et Video, ce que Unity suit pour
-    trouver une texture) et « autres » (l'en-tête, qui garde le chemin du .blend source).
-    Le « /foobar.fbx » que l'exporteur écrit par défaut, sans dossier, passe."""
+    """Absolute paths (with at least one folder) of an FBX read by parse_fbx, outside embedded
+    image content, sorted into two lists: "images" (Texture and Video nodes, what Unity follows to
+    find a texture) and "others" (the header, which keeps the source .blend's path).
+    The "/foobar.fbx" the exporter writes by default, without a folder, passes."""
     def chaines(e):
         for v in e.props:
             if isinstance(v, (bytes, str)):
@@ -856,7 +856,7 @@ def fbx_absolute_paths(fbx_root):
 
 
 def fbx_empty_images(fbx_root):
-    """Nœuds Video d'un FBX lu par parse_fbx sans image embarquée (contenu absent ou vide)."""
+    """Video nodes of an FBX read by parse_fbx without an embedded image (content missing or empty)."""
     vides = []
     for objs in (e for e in fbx_root.elems if e.id == b"Objects"):
         for e in objs.elems:
@@ -868,35 +868,35 @@ def fbx_empty_images(fbx_root):
 
 
 def fbx_sibling_images(fbx_root, path):
-    """Chaque image embarquée d'un FBX lu par parse_fbx doit avoir son PNG à côté du FBX, au nom
-    écrit dans le FBX (RelativeFilename) et aux mêmes octets : Unity 6000.6 ne lie au matériau que
-    ce fichier voisin (voir poser_images). Renvoie la liste des écarts."""
+    """Each embedded image of an FBX read by parse_fbx must have its PNG next to the FBX, under the name
+    written in the FBX (RelativeFilename) and with the same bytes: Unity 6000.6 only links
+    this sibling file to the material (see place_images). Returns the list of issues."""
     folder, ecarts = pathlib.Path(path).parent, []
     for objs in (e for e in fbx_root.elems if e.id == b"Objects"):
         for e in (e for e in objs.elems if e.id == b"Video"):
             champ = {c.id: c.props[0] for c in e.elems if c.props}
             contenu, name = champ.get(b"Content"), champ.get(b"RelativeFilename") or champ.get(b"Filename")
             if not contenu or not name:
-                continue                    # image non embarquée : images_vides_fbx le signale
+                continue                    # image not embedded: fbx_empty_images reports it
             name = os.path.basename(name.decode("utf-8", "replace").replace("\\", "/"))
             voisin = folder / name
             if not voisin.is_file():
-                ecarts.append("PNG absent à côté du FBX (Unity ne lie pas la texture) : " + name)
+                ecarts.append("PNG missing next to the FBX (Unity does not link the texture): " + name)
             elif voisin.read_bytes() != bytes(contenu):
-                ecarts.append("PNG voisin différent de l'image embarquée : " + name)
+                ecarts.append("sibling PNG differs from the embedded image: " + name)
     return ecarts
 
 
 def _fichier_image(img):
-    """Nom du fichier de l'image, celui que le FBX garde (voir _chemins_courts)."""
+    """File name of the image, the one the FBX keeps (see _chemins_courts)."""
     return os.path.basename(bpy.path.abspath(img.filepath_raw or img.filepath))
 
 
 def place_images(objects, path):
-    """Copie chaque image des matériaux à côté du FBX, sous le nom que le FBX garde.
-    Unity 6000.6 ne lie pas au matériau l'image embarquée : il ne la trouve que si le PNG est
-    dans le dossier du FBX (sinon la texture manque). L'embarquement
-    reste, pour les autres outils."""
+    """Copies each material image next to the FBX, under the name the FBX keeps.
+    Unity 6000.6 does not link the embedded image to the material: it only finds it if the PNG is
+    in the FBX's folder (otherwise the texture is missing). Embedding
+    stays, for other tools."""
     folder = pathlib.Path(path).parent
     for o in objects:
         if o.type != "MESH":
@@ -915,30 +915,30 @@ def place_images(objects, path):
                     if source.resolve() != cible.resolve():
                         shutil.copyfile(source, cible)
                 else:
-                    raise AssertionError("image sans fichier ni contenu : " + img.name)
+                    raise AssertionError("image with neither file nor content: " + img.name)
 
 
 def fbx_textures(objects, path):
-    """Contrôle d'un FBX qu'on vient d'exporter : aucun chemin absolu (images ni en-tête), et chaque
-    image des matériaux embarquée et posée à côté du FBX. Renvoie la liste des écarts."""
+    """Check of a freshly exported FBX: no absolute path (images or header), and every
+    material image embedded and placed next to the FBX. Returns the list of issues."""
     from io_scene_fbx import parse_fbx
     root, _ = parse_fbx.parse(str(path))
     absolus = fbx_absolute_paths(root)
     erreurs = ["chemin absolu : " + t for t in absolus["images"] + absolus["others"]]
     vides = fbx_empty_images(root)
-    erreurs += ["image non embarquée : " + n for n in vides]
+    erreurs += ["image not embedded: " + n for n in vides]
     pleines = sum(1 for o in root.elems if o.id == b"Objects" for e in o.elems if e.id == b"Video") - len(vides)
     images = material_images(objects)
     if pleines < len(images):
-        erreurs.append("%d image(s) embarquée(s) pour %d dans les matériaux (%s)" % (pleines, len(images), ", ".join(images)))
+        erreurs.append("%d image(s) embedded for %d in the materials (%s)" % (pleines, len(images), ", ".join(images)))
     return erreurs + fbx_sibling_images(root, path)
 
 
-BACKGROUND = "#A8A29A"       # gris chaud, assez sombre pour détacher l'émail crème
-VIEWS = {               # direction de l'objet vers la caméra, repère du jeu
-    "front": (0.0, 0.0, 1.0),          # on regarde la face de sortie ; +x du jeu est à gauche
-    "side": (1.0, 0.0, 0.0),        # flanc droit ; la sortie est à droite de l'image
-    "top": (0.0, 1.0, 0.0),        # sortie en haut de l'image, +x à droite
+BACKGROUND = "#A8A29A"       # warm grey, dark enough to set off light colours
+VIEWS = {               # direction from the object to the camera, game axes
+    "front": (0.0, 0.0, 1.0),          # looking at the front face; game +x is on the left
+    "side": (1.0, 0.0, 0.0),        # right side; the front is on the right of the image
+    "top": (0.0, 1.0, 0.0),        # front at the top of the image, +x on the right
     "three-quarter": (math.sin(math.radians(45)) * math.cos(math.radians(30)),
                      math.sin(math.radians(30)),
                      math.cos(math.radians(45)) * math.cos(math.radians(30))),
@@ -946,9 +946,9 @@ VIEWS = {               # direction de l'objet vers la caméra, repère du jeu
 
 
 def renders(folder, objects=None, size=1024, views=None):
-    """4 vues orthographiques à la même échelle dans <dossier>/renders/ :
-    face.png, profil.png, dessus.png, trois-quarts.png ; ou les vues données ({nom: direction de
-    l'objet vers la caméra, repère du jeu})."""
+    """4 orthographic views at the same scale in <folder>/renders/:
+    front.png, side.png, top.png, three-quarter.png; or the given views ({name: direction from
+    the object to the camera, game axes})."""
     s = bpy.context.scene
     objects = [o for o in (objects or s.objects) if o.type == "MESH"]
     bpy.context.view_layer.update()
@@ -963,17 +963,17 @@ def renders(folder, objects=None, size=1024, views=None):
     s.render.dither_intensity = 0.0
     s.render.image_settings.file_format = "PNG"
     s.render.image_settings.color_mode = "RGB"
-    # Vie privée : aucune métadonnée dans les PNG (sinon Blender y écrit le chemin du .blend et la date).
+    # Privacy: no metadata in the PNGs (otherwise Blender writes the .blend path and the date).
     for k in [k for k in dir(s.render) if k.startswith("use_stamp")]:
         try:
             setattr(s.render, k, False)
         except (AttributeError, TypeError):
             pass
     s.view_settings.view_transform = "Standard"
-    # Moteur EEVEE : lumière blanche partout, fond gris chaud vu par la caméra seulement.
+    # EEVEE engine: white light everywhere, warm grey background seen by the camera only.
     s.render.engine = "BLENDER_EEVEE"
     s.eevee.taa_render_samples = 16
-    s.eevee.use_raytracing = True          # occlusion : les creux se lisent
+    s.eevee.use_raytracing = True          # occlusion: hollows read clearly
     monde = bpy.data.worlds.new("fond")
     monde.use_nodes = True
     n, liens = monde.node_tree.nodes, monde.node_tree.links
@@ -998,7 +998,7 @@ def renders(folder, objects=None, size=1024, views=None):
     soleil = bpy.data.objects.new("check_sun", bpy.data.lights.new("check_sun", "SUN"))
     s.collection.objects.link(soleil)
     soleil.data.energy, soleil.data.angle = 1.5, math.radians(25)
-    soleil.parent = cam                      # la lumière vient du haut à gauche de chaque vue
+    soleil.parent = cam                      # light comes from the top left of each view
     soleil.rotation_euler = (math.radians(-40), math.radians(-30), 0.0)
     sortie = pathlib.Path(folder) / "renders"
     sortie.mkdir(parents=True, exist_ok=True)
@@ -1007,7 +1007,7 @@ def renders(folder, objects=None, size=1024, views=None):
         d = to_blender(direction).normalized()
         cam.location = center + d * (2 * radius + 5)
         if name == "top":
-            cam.rotation_euler = (0.0, 0.0, 0.0)     # haut de l'image = +z du jeu
+            cam.rotation_euler = (0.0, 0.0, 0.0)     # top of the image = game +z
         else:
             cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
         s.render.filepath = str(sortie / (name + ".png"))
@@ -1019,16 +1019,16 @@ def renders(folder, objects=None, size=1024, views=None):
 
 
 def deliver(root_ob, id, folder, renders=False, assumptions=None, batch=None, sharp_angle=50):
-    """Finit la pièce et écrit dans <dossier> : <id>.blend, <id>.fbx, measures.json,
-    et renders/*.png si demandé. Applique lissage, modificateurs, échelle et rotation.
-    angle_vif : au-delà de cet angle entre deux faces, l'arête reste vive (par objet :
-    ob["angle_vif"] = 30)."""
+    """Finishes the piece and writes into <folder>: <id>.blend, <id>.fbx, measures.json,
+    and renders/*.png if asked. Applies shading, modifiers, scale and rotation.
+    sharp_angle: beyond this angle between two faces, the edge stays sharp (per object:
+    ob["sharp_angle"] = 30)."""
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     objects = descendants(root_ob)
     _normaliser(objects, sharp_angle)
     m = measures(root_ob, id, batch, assumptions)
-    bpy.context.preferences.filepaths.save_version = 0      # pas de fichier .blend1
+    bpy.context.preferences.filepaths.save_version = 0      # no .blend1 file
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / (id + ".blend")), compress=True)
     export_fbx(objects, folder / (id + ".fbx"))
     images = globals()["renders"](folder, objects) if renders else []
@@ -1043,8 +1043,8 @@ def deliver(root_ob, id, folder, renders=False, assumptions=None, batch=None, sh
 
 
 def cli_args(**options):
-    """Lit ce qui suit « -- » : --renders, plus une option par mot-clé (valeur par défaut
-    donnée). Exemple : args = modelkit.cli_args(taille="2x2") lit « -- --taille 3x2 »."""
+    """Reads what follows "--": --renders, plus one option per keyword (default value
+    given). Example: args = modelkit.cli_args(size="2x2") reads "-- --size 3x2"."""
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
     p.add_argument("--renders", action="store_true")
@@ -1062,11 +1062,11 @@ def _autotest():
 
     empty_scene()
     r = root("Test")
-    box("Bloc", (1.0, 2.0, 3.0), mat="ivory", parent=r)                 # 1 x 2 x 3 m, au sol
-    box("Plot", (0.2, 0.2, 0.2), center=(0.7, 0.1, 1.7), mat="brass", parent=r)  # côté +x, +z
+    box("Bloc", (1.0, 2.0, 3.0), mat="ivory", parent=r)                 # 1 x 2 x 3 m, on the ground
+    box("Plot", (0.2, 0.2, 0.2), center=(0.7, 0.1, 1.7), mat="brass", parent=r)  # +x, +z side
     cylinder("Axe", 0.1, 0.5, axis="z", base=(-0.3, 2.1, 0.0), mat="brown", parent=r)
     extrude("Fleche", [(-0.2, 0.0), (0.2, 0.0), (0.0, 0.3), (0.0, 0.1)], 0.1,
-             base=(0.0, 2.0, 0.0), mat="dark_brown", parent=r)   # concave, sur le bloc
+             base=(0.0, 2.0, 0.0), mat="dark_brown", parent=r)   # concave, on the block
     plaque = mesh("Plaque", [(-0.1, 2.0, 1.0), (0.1, 2.0, 1.0), (0.1, 2.0, 1.2), (-0.1, 2.0, 1.2),
                                  (-0.1, 2.05, 1.0), (0.1, 2.05, 1.0), (0.1, 2.05, 1.2), (-0.1, 2.05, 1.2)],
                       [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
@@ -1079,23 +1079,23 @@ def _autotest():
                              for u in [i * math.pi / 4 for i in range(8)]], mat="brass", parent=r)
     duo = join([box("A", (0.1, 0.1, 0.1), center=(-0.3, 2.05, 1.3), mat="mint", parent=r),
                    box("B", (0.1, 0.1, 0.1), center=(-0.3, 2.05, 1.45), mat="red", parent=r)], "Duo")
-    assert {p.material_index for p in duo.data.polygons} == {0, 1}, "joindre perd les matériaux"
+    assert {p.material_index for p in duo.data.polygons} == {0, 1}, "join loses the materials"
     uvs = [tuple(round(c, 3) for c in d.uv) for d in plaque.data.uv_layers["UVMap"].data]
     assert len(plaque.data.materials) == 2 and min(uvs) == (0.0, 0.0) and max(uvs) == (1.0, 1.0), uvs
     empty("Repere", (0.25, 1.5, 1.0), parent=r)
-    # dalle à sommet aligné au milieu d'un bord (x = 0) : dissous à la livraison, aucun éclat
+    # slab with a vertex aligned in the middle of an edge (x = 0): dissolved at delivery, no sliver
     mesh("Dalle", [(-0.1, 2.0, 0.6), (0.0, 2.0, 0.6), (0.1, 2.0, 0.6), (0.1, 2.0, 0.8), (-0.1, 2.0, 0.8),
                        (-0.1, 2.04, 0.6), (0.0, 2.04, 0.6), (0.1, 2.04, 0.6), (0.1, 2.04, 0.8), (-0.1, 2.04, 0.8)],
              [(4, 3, 2, 1, 0), (5, 6, 7, 8, 9), (0, 1, 2, 7, 6, 5), (2, 3, 8, 7), (3, 4, 9, 8), (4, 0, 5, 9)],
              mat="sky_blue", parent=r)
-    # faces coplanaires de même sens, deux matériaux : un patin posé à fleur du flanc +x du bloc
+    # coplanar faces facing the same way, two materials: a pad flush with the block's +x side
     patin = box("Patin", (0.1, 0.2, 0.2), center=(0.45, 1.0, -1.0), mat="pink", parent=r)
-    # et deux cales de deux matériaux, dessus à 2 mm l'un de l'autre, noyées dans le bloc : enfoui, compté à part
+    # and two shims of two materials, tops 2 mm apart, buried in the block: hidden, counted apart
     cales = [box("Cale", (0.3, 0.5, 0.3), base=(0.0, 0.5, 0.0), radius=0, mat="pink", parent=r),
              box("Cale", (0.2, 0.398, 0.5), base=(0.0, 0.6, 0.0), radius=0, mat="mint", parent=r)]
     fleur = survey(descendants(r), to_game, r)["coplanar"]
-    assert 0.03 < fleur["area"] <= 0.04, fleur     # face plate du patin (0,2 x 0,2 m moins ses arrondis) sur x = 0,5
-    assert abs(fleur["area_hidden"] - 0.2 * 0.3) < 1e-4 and fleur["area_on_ground"] == 0, fleur   # dessus des cales, y = 1,0 et 0,998
+    assert 0.03 < fleur["area"] <= 0.04, fleur     # flat face of the pad (0.2 x 0.2 m minus its rounding) on x = 0.5
+    assert abs(fleur["area_hidden"] - 0.2 * 0.3) < 1e-4 and fleur["area_on_ground"] == 0, fleur   # tops of the shims, y = 1.0 and 0.998
     for ob in [patin] + cales:
         bpy.data.objects.remove(ob)
     with tempfile.TemporaryDirectory() as d:
@@ -1126,11 +1126,11 @@ def _autotest():
     if a["triangles"] != b["triangles"]:
         erreurs.append("triangles %s / %s" % (a["triangles"], b["triangles"]))
     if not b["fbx"]["compliant"]:
-        erreurs.append("réglages FBX : %s" % b["fbx"])
+        erreurs.append("FBX settings: %s" % b["fbx"])
     if erreurs:
         print("AUTOTEST ECHEC\n  " + "\n  ".join(erreurs))
         sys.exit(1)
-    print("AUTOTEST OK : %d triangles, boîte %s" % (a["triangles"], a["bbox"]["size"]))
+    print("AUTOTEST OK: %d triangles, bbox %s" % (a["triangles"], a["bbox"]["size"]))
 
 
 if __name__ == "__main__":

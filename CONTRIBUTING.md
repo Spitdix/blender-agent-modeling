@@ -4,7 +4,7 @@ Thanks for helping. Small, focused pull requests are easiest to review.
 
 ## Good first issues
 
-- **English docs**: translate docstrings and comments in `_lib/` (the API itself is already in English).
+- **English internals**: rename private helpers and local variables in `_lib/` (the API, docstrings and comments are already in English).
 - **Engine presets**: build `examples/axes-test-piece`, import it into Godot or Unreal, report what you see.
 - **Knowledge**: a recipe or a pitfall for `KNOWLEDGE.md`, with the script excerpt that proves it.
 

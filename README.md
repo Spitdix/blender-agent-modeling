@@ -81,7 +81,7 @@ m = mk.deliver(build(), "Crate", folder=HERE, renders=args.renders)
 assert m["triangles"] <= 500 and m["coplanar"]["area"] == 0
 ```
 
-Positions are in game axes: x right, y up, z forward, in metres. Every function is listed in the cheat sheet in [`SKILL.md`](skills/blender-agent-modeling/SKILL.md). Docstrings and comments are still in French: translations are welcome.
+Positions are in game axes: x right, y up, z forward, in metres. Every function is listed in the cheat sheet in [`SKILL.md`](skills/blender-agent-modeling/SKILL.md).
 
 ## What's inside
 
@@ -115,7 +115,7 @@ Unity is verified with default import settings. For Godot, Unreal or anything el
 
 ## Roadmap
 
-- English docstrings and comments: good first issue.
+- English names for internal helpers and local variables: good first issue.
 - Export presets checked in Godot and Unreal, plus glTF.
 - CI that runs the Blender self-test.
 

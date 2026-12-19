@@ -1,22 +1,22 @@
-"""modelkit_rig : complément de modelkit pour les pièces à armature (squelette et poids de peau).
+"""modelkit_rig: modelkit add-on for rigged pieces (skeleton and skin weights).
 
-Même repère que modelkit : tout ce qu'on passe ici est en repère du jeu (x droite, y haut,
-z sortie, mètres). modelkit.py et measure.py ne sont pas modifiés : ce module les importe.
+Same axes as modelkit: everything passed here is in game axes (x right, y up,
+z forward, metres). modelkit.py and measure.py are not modified: this module imports them.
 
-Usage dans un build.py (après « import modelkit ») :
+Use in a build.py (after "import modelkit"):
     import modelkit_rig
-    arm = modelkit_rig.armature("Squelette", [("Os_Bas", None, (0, 0, 0), (0, 0.2, 0)),
-                                          ("Os_Haut", "Os_Bas", (0, 0.2, 0), (0, 0.4, 0))], parent=racine)
-    modelkit_rig.weight(corps, arm)                 # par proximité des os
-    modelkit_rig.weight(plot, arm, "Os_Haut")       # tout l'objet sur un os
-    modelkit_rig.animate(arm, "Salut", [(0, []), (0.4, [("Os_Haut", (1, 0, 0), 60)]), (0.8, [])])   # clip exporté
-    mesures = modelkit_rig.deliver_rigged(racine, ID, ICI, rendus=args.rendus)
-    assert not modelkit_rig.verify(racine, ICI / (ID + ".fbx"))
+    arm = modelkit_rig.armature("Skeleton", [("Bone_Low", None, (0, 0, 0), (0, 0.2, 0)),
+                                          ("Bone_High", "Bone_Low", (0, 0.2, 0), (0, 0.4, 0))], parent=root)
+    modelkit_rig.weight(body, arm)                  # by distance to the bones
+    modelkit_rig.weight(knob, arm, "Bone_High")     # the whole object on one bone
+    modelkit_rig.animate(arm, "Wave", [(0, []), (0.4, [("Bone_High", (1, 0, 0), 60)]), (0.8, [])])   # exported clip
+    measures = modelkit_rig.deliver_rigged(root, ID, HERE, renders=args.renders)
+    assert not modelkit_rig.verify(root, HERE / (ID + ".fbx"))
 
-Règles : les maillages pesés et l'armature sont des enfants directs de la racine (pas du
-squelette), la racine est à l'origine, l'armature n'est ni tournée ni mise à l'échelle.
+Rules: weighted meshes and the armature are direct children of the root (not of the
+skeleton), the root is at the origin, the armature is neither rotated nor scaled.
 
-Auto-test : Blender -b --factory-startup --python-exit-code 1 --python modelkit_rig.py
+Self-test: Blender -b --factory-startup --python-exit-code 1 --python modelkit_rig.py
 """
 
 import json
@@ -34,28 +34,28 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import modelkit  # noqa: E402
 import measure  # noqa: E402
 
-# Point Blender de la scène de travail (x, y, z) -> point du fichier FBX (-x, z, y).
-# C'est une rotation, et elle est son propre inverse. Unity inverse x à l'import :
-# le point arrive en (x, z, y)_blender = repère du jeu.
+# Blender point of the working scene (x, y, z) -> point of the FBX file (-x, z, y).
+# It is a rotation, and its own inverse. Unity flips x at import:
+# the point arrives at (x, z, y)_blender = game axes.
 _P = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-# Inverse exact de la conversion d'axes de l'exporteur (avant -Z, haut Y) : +90° autour de X.
+# Exact inverse of the exporter's axis conversion (forward -Z, up Y): +90° around X.
 _BASCULE = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
 
 # ------------------------------------------------------------------ squelette
 
 def armature(name, bones, parent=None):
-    """Armature. os = liste de (nom, nom du parent ou None, tête, queue) en repère du jeu,
-    parents d'abord. Orientation des os, fixée ici pour être la même partout : dans Unity,
-    la rotation monde d'un os au repos est la plus petite rotation qui amène +Y sur sa
-    direction (un os le long de +y a une rotation nulle ; le long de +z : 90° autour de X)."""
+    """Armature. bones = list of (name, parent name or None, head, tail) in game axes,
+    parents first. Bone orientation, fixed here to be the same everywhere: in Unity,
+    the world rotation of a bone at rest is the smallest rotation that brings +Y onto its
+    direction (a bone along +y has a zero rotation; along +z: 90° around X)."""
     ob = modelkit._lier(bpy.data.objects.new(name, bpy.data.armatures.new(name)), parent)
     bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.mode_set(mode="EDIT")       # les os ne se créent qu'en mode édition
+    bpy.ops.object.mode_set(mode="EDIT")       # bones can only be created in edit mode
     for n, p, tete, queue in bones:
         e = ob.data.edit_bones.new(n)
         e.head, e.tail = modelkit.to_blender(tete), modelkit.to_blender(queue)
-        rot = Vector((0, 1, 0)).rotation_difference(_P @ (e.tail - e.head))    # en repère FBX
+        rot = Vector((0, 1, 0)).rotation_difference(_P @ (e.tail - e.head))    # in FBX axes
         e.matrix = Matrix.Translation(e.head) @ _P @ rot.to_matrix().to_4x4()
         e.parent = ob.data.edit_bones[p] if p else None
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -70,13 +70,13 @@ def _lier_armature(ob, arm):
 
 
 def weight(ob, arm, weights=None, max_influences=4, power=4):
-    """Pèse un maillage sur les os : groupes de sommets et modificateur Armature.
+    """Weights a mesh to the bones: vertex groups and an Armature modifier.
 
-    poids : le nom d'un os (tout l'objet le suit) ; ou une liste, un {os: poids} par sommet ;
-    ou None : par proximité, chaque sommet suit les « maxi » os les plus proches, avec un
-    poids en 1 / distance^puissance (plus la puissance est grande, plus le pli est net).
-    1 % du poids le plus fort est retranché à chacun (un poids qui tombe à 0 est abandonné,
-    sans saut d'un sommet à l'autre) ; la somme par sommet est ramenée à 1.
+    weights: the name of a bone (the whole object follows it); or a list, one {bone: weight} per vertex;
+    or None: by distance, each vertex follows the "max_influences" nearest bones, with a
+    weight of 1 / distance^power (the higher the power, the sharper the bend).
+    1 % of the strongest weight is subtracted from each (a weight that falls to 0 is dropped,
+    with no jump from one vertex to the next); the sum per vertex is brought back to 1.
     """
     if weights is None:
         bpy.context.view_layer.update()
@@ -90,11 +90,11 @@ def weight(ob, arm, weights=None, max_influences=4, power=4):
             weights.append({n: d ** -power for d, n in proches})
     elif isinstance(weights, str):
         weights = [{weights: 1.0}] * len(ob.data.vertices)
-    assert len(weights) == len(ob.data.vertices), "peser : un jeu de poids par sommet"
+    assert len(weights) == len(ob.data.vertices), "weight: one set of weights per vertex"
     ob.vertex_groups.clear()
     groupes = {b.name: ob.vertex_groups.new(name=b.name) for b in arm.data.bones}
     for i, p in enumerate(weights):
-        seuil = 0.01 * max(p.values())           # retranché, pas coupé : le poids arrive à 0 sans saut
+        seuil = 0.01 * max(p.values())           # subtracted, not cut: the weight reaches 0 without a jump
         p = {n: w - seuil for n, w in p.items() if w - seuil > 1e-9 * seuil}
         for n, w in p.items():
             groupes[n].add([i], w / sum(p.values()), "REPLACE")
@@ -103,7 +103,7 @@ def weight(ob, arm, weights=None, max_influences=4, power=4):
 
 
 def weight_report(ob):
-    """(nombre maximal d'os par sommet, nombre de sommets sans poids) d'un maillage."""
+    """(maximum number of bones per vertex, number of unweighted vertices) of a mesh."""
     comptes = [sum(1 for g in v.groups if g.weight > 1e-6) for v in ob.data.vertices]
     return max(comptes, default=0), comptes.count(0)
 
@@ -111,7 +111,7 @@ def weight_report(ob):
 # ------------------------------------------------------------------ poses de test
 
 def bend(arm, name, toward, degrees):
-    """Plie un os autour de sa tête, de « degres » vers une direction (vecteur monde Blender)."""
+    """Bends a bone around its head, by "degrees" toward a direction (Blender world vector)."""
     bpy.context.view_layer.update()
     monde = arm.matrix_world @ arm.pose.bones[name].matrix
     axis = monde.col[1].to_3d().cross(toward).normalized()
@@ -122,16 +122,16 @@ def bend(arm, name, toward, degrees):
 
 
 def rest(arm):
-    """Remet tous les os en pose de repos."""
+    """Puts every bone back in rest pose."""
     for os_ in arm.pose.bones:
         os_.matrix_basis = Matrix.Identity(4)
     bpy.context.view_layer.update()
 
 
 def pose(arm, name, bends):
-    """Enregistre une pose de test comme action « nom » (gardée dans le .blend, pas dans le
-    FBX), puis remet l'armature au repos. plis = {os: (direction en repère du jeu, degrés)},
-    parents d'abord. Sert à juger les déformations, pas à animer le jeu."""
+    """Saves a test pose as action "name" (kept in the .blend, not in the
+    FBX), then puts the armature back at rest. bends = {bone: (direction in game axes, degrees)},
+    parents first. Used to judge deformations, not to animate the game."""
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
     arm.animation_data_create().action = action
@@ -143,27 +143,27 @@ def pose(arm, name, bends):
     return action
 
 
-# ------------------------------------------------------------------ gestes (clips exportés)
+# ------------------------------------------------------------------ animations (exported clips)
 
-FPS = 30      # images par seconde des clips ; Unity lit la durée dans le fichier
+FPS = 30      # frames per second of the clips; Unity reads the duration from the file
 
 
 def rotate(arm, name, degrees):
-    """Tourne un os autour de son propre axe (roulis), sens direct autour de tête -> queue."""
+    """Rolls a bone around its own axis, counter-clockwise around head -> tail."""
     os_ = arm.pose.bones[name]
     os_.matrix = os_.matrix @ Matrix.Rotation(math.radians(degrees), 4, "Y")
     bpy.context.view_layer.update()
 
 
 def move(arm, name, step):
-    """Déplace un os (et ses enfants) de « pas » = (dx, dy, dz) en mètres, repère du jeu."""
+    """Moves a bone (and its children) by "step" = (dx, dy, dz) in metres, game axes."""
     os_ = arm.pose.bones[name]
     os_.matrix = Matrix.Translation(arm.matrix_world.inverted().to_3x3() @ modelkit.to_blender(step)) @ os_.matrix
     bpy.context.view_layer.update()
 
 
 def _actif(arm, action):
-    """Met l'action sur l'armature (avec son emplacement, actions à emplacements de Blender 4.4+)."""
+    """Assigns the action to the armature (with its slot, for slotted actions in Blender 4.4+)."""
     donnees = arm.animation_data_create()
     donnees.action = action
     if action is not None and getattr(donnees, "action_slot", None) is None and action.slots:
@@ -171,13 +171,13 @@ def _actif(arm, action):
 
 
 def animate(arm, name, keys, loop=False, interpolation="BEZIER"):
-    """Enregistre un geste comme action « nom », exportée en clip dans le FBX (livrer_os).
-    cles = [(temps en secondes, mouvements), ...], la première à 0. mouvements = liste, parents
-    d'abord, de (os, direction en repère du jeu, degrés) : plier ; (os, "roulis", degrés) :
-    tourner ; (os, "pas", (dx, dy, dz)) : deplacer. Chaque clé part du repos et fixe TOUS les os.
-    boucle=True : la dernière clé doit redonner la première (vérifié), le clip se raccorde.
-    Images clés à IPS images par seconde ; remet l'armature au repos."""
-    assert keys and keys[0][0] == 0, "geste %s : première clé à 0 s" % name
+    """Saves an animation as action "name", exported as a clip in the FBX (deliver_rigged).
+    keys = [(time in seconds, moves), ...], the first one at 0. moves = list, parents
+    first, of (bone, direction in game axes, degrees): bend; (bone, "roulis", degrees):
+    roll; (bone, "pas", (dx, dy, dz)): move. Each key starts from rest and sets ALL bones.
+    loop=True: the last key must equal the first (checked), so the clip loops seamlessly.
+    Keyframes at FPS frames per second; puts the armature back at rest."""
+    assert keys and keys[0][0] == 0, "animation %s: first key must be at 0 s" % name
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
     action["clip"], action["boucle"] = True, bool(loop)
@@ -186,7 +186,7 @@ def animate(arm, name, keys, loop=False, interpolation="BEZIER"):
     for temps, mouvements in keys:
         image = round(temps * FPS)
         assert abs(image - temps * FPS) < 1e-6 and (not images or image > images[-1]),\
-            "geste %s : clé à %s s hors des images à 1/%d s, ou pas croissante" % (name, temps, FPS)
+            "animation %s: key at %s s is not on a 1/%d s frame, or not increasing" % (name, temps, FPS)
         images.append(image)
         rest(arm)
         for os_, quoi, valeur in mouvements:
@@ -198,7 +198,7 @@ def animate(arm, name, keys, loop=False, interpolation="BEZIER"):
                 bend(arm, os_, modelkit.to_blender(quoi), valeur)
         for os_ in arm.pose.bones:
             q = os_.rotation_quaternion.copy()
-            if os_.name in avant and avant[os_.name].dot(q) < 0:      # même hémisphère : pas de tour inutile
+            if os_.name in avant and avant[os_.name].dot(q) < 0:      # same hemisphere: no useless turn
                 q.negate()
                 os_.rotation_quaternion = q
             avant[os_.name] = q
@@ -210,7 +210,7 @@ def animate(arm, name, keys, loop=False, interpolation="BEZIER"):
                 for courbe in sac.fcurves:
                     if loop:
                         e = abs(courbe.keyframe_points[0].co[1] - courbe.keyframe_points[-1].co[1])
-                        assert e < 1e-5, "geste %s : la boucle ne se raccorde pas (%s[%d], écart %g)" % (
+                        assert e < 1e-5, "animation %s: the loop does not close (%s[%d], gap %g)" % (
                             name, courbe.data_path, courbe.array_index, e)
                     for point in courbe.keyframe_points:
                         point.interpolation = interpolation
@@ -221,12 +221,12 @@ def animate(arm, name, keys, loop=False, interpolation="BEZIER"):
 
 
 def clips():
-    """Les actions à exporter (créées par geste), par nom."""
+    """The actions to export (created by animate), by name."""
     return sorted((a for a in bpy.data.actions if a.get("clip")), key=lambda a: a.name)
 
 
 def _sommets_clip(objects, conversion, action, images):
-    """Sommets déformés de tous les maillages aux images données du clip, en repère du jeu."""
+    """Deformed vertices of every mesh at the given frames of the clip, in game axes."""
     scene, sortie = bpy.context.scene, {}
     armatures = [o for o in objects if o.type == "ARMATURE"]
     for arm in armatures:
@@ -244,8 +244,8 @@ def _sommets_clip(objects, conversion, action, images):
 
 
 def clips_report(objects, conversion=None):
-    """Pour measures.json : nom, images, durée, boucle et raccord de chaque clip. raccord_m = plus
-    grand écart d'un sommet entre la première et la dernière image (0 attendu pour une boucle)."""
+    """For measures.json: name, frames, duration, loop and seam of each clip. raccord_m = largest
+    gap of a vertex between the first and the last frame (0 expected for a loop)."""
     sortie = []
     for a in clips():
         debut, fin = (int(round(f)) for f in a.frame_range)
@@ -259,10 +259,10 @@ def clips_report(objects, conversion=None):
 # ------------------------------------------------------------------ livraison
 
 def _repere_fbx(objects, parent):
-    """Met la pièce en repère du fichier FBX, la racine basculée sous « parent » (un vide
-    provisoire, non exporté) ; avec parent=None, la remet en place : la même opération
-    deux fois revient au départ. La bascule passe par matrix_parent_inverse et non par une
-    rotation de la racine : la matrice est exacte, sans le bruit d'un angle de 90° en flottant."""
+    """Puts the piece in FBX file axes, the root tilted under "parent" (a temporary
+    empty, not exported); with parent=None, puts it back: the same operation
+    twice returns to the start. The tilt goes through matrix_parent_inverse and not through a
+    rotation of the root: the matrix is exact, without the noise of a 90° float angle."""
     for o in objects:
         o.location = _P @ o.location
         if o.type in ("MESH", "ARMATURE"):
@@ -274,30 +274,30 @@ def _repere_fbx(objects, parent):
 
 
 def export_fbx_rigged(objects, path):
-    """L'export vers Unity des pièces à armature. Les pièces fixes gardent modelkit.export_fbx.
+    """Export to Unity for rigged pieces. Static pieces keep modelkit.export_fbx.
 
-    But, le même que modelkit.export_fbx : dans Unity, sans réglage à l'import, échelle 1 et
-    rotation 0 sur tous les objets, +Y haut, +Z sortie, pas de miroir, os à leur place.
-    - bake_space_transform (« Apply Transform ») reste à False : il ne traite que les
-      maillages et les vides. L'armature et ses os resteraient en repère Blender (Z haut)
-      sous des maillages passés en Y haut, et les poses de liaison seraient fausses.
-    - Sans lui, l'exporteur multiplie chaque objet racine par la conversion d'axes G
-      (rotation de -90° autour de X) : c'est le « -90 sur X » habituel dans Unity.
-    - On l'annule avant qu'il n'arrive : le temps de l'export, la racine est basculée de
-      +90° autour de X (G x bascule = rien) et les données (sommets, os, positions des
-      objets) sont écrites en repère du fichier, (x, y, z)_blender -> (-x, z, y).
-      Le fichier n'a alors plus aucune rotation, ni sur la racine, ni sur l'armature, ni
-      sur les maillages. Les os gardent un bruit de roulis de l'ordre de 0,00001°.
-    - Échelle « unités FBX » : UnitScaleFactor 100 et échelle 1 sur les objets, comme pour
-      les pièces fixes. add_leaf_bones=False : pas d'os ajouté au bout des chaînes.
-      Os en axe Y principal, X secondaire : leur matrice Blender passe telle quelle.
-    - Sans geste : pose de repos forcée pendant l'export, aucune animation exportée.
-    - Avec des gestes (actions créées par geste) : chaque geste part en clip à son nom
-      (« toutes les actions », une clé par image à IPS images par seconde, sans simplification),
-      de 0 s à sa durée. Les poses de test (pose) restent dans le .blend seulement.
-      L'exporteur met lui-même l'armature au repos pour écrire la pose de liaison.
-    Vérifié par l'auto-test (relecture du FBX dans un Blender vide, au repos et plié).
-    À confirmer par un import dans votre moteur (examples/two-bone-rig).
+    Goal, the same as modelkit.export_fbx: in Unity, with default import settings, scale 1 and
+    rotation 0 on every object, +Y up, +Z forward, no mirroring, bones in place.
+    - bake_space_transform ("Apply Transform") stays False: it only handles
+      meshes and empties. The armature and its bones would stay in Blender axes (Z up)
+      under meshes turned Y up, and the bind poses would be wrong.
+    - Without it, the exporter multiplies each root object by the axis conversion G
+      (rotation of -90° around X): the usual "-90 on X" in Unity.
+    - We cancel it before it happens: during export, the root is tilted by
+      +90° around X (G x tilt = nothing) and the data (vertices, bones, object
+      positions) are written in file axes, (x, y, z)_blender -> (-x, z, y).
+      The file then has no rotation at all, on the root, the armature or
+      the meshes. Bones keep a roll noise of about 0.00001°.
+    - "FBX units" scale: UnitScaleFactor 100 and scale 1 on objects, as for
+      static pieces. add_leaf_bones=False: no bone added at the end of chains.
+      Bones with Y as primary axis, X secondary: their Blender matrix goes through as is.
+    - Without animation: rest pose forced during export, no animation exported.
+    - With animations (actions created by animate): each one becomes a clip with its name
+      ("all actions", one key per frame at FPS frames per second, no simplification),
+      from 0 s to its duration. Test poses (pose) stay in the .blend only.
+      The exporter itself puts the armature at rest to write the bind pose.
+    Checked by the self-test (FBX re-read in an empty Blender, at rest and bent).
+    To be confirmed by an import into your engine (examples/two-bone-rig).
     """
     armatures = [o for o in objects if o.type == "ARMATURE"]
     for o in bpy.context.view_layer.objects:
@@ -305,11 +305,11 @@ def export_fbx_rigged(objects, path):
     gestes = bool(clips())
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = FPS, 1.0
-    exclus = []           # les poses de test (pose) ne partent pas : une courbe invalide les écarte
+    exclus = []           # test poses (pose) are not exported: an invalid curve excludes them
     for a in armatures:
         rest(a)
         if gestes:
-            _actif(a, None)                       # l'exporteur ne cuit que les objets qui ont des données d'animation
+            _actif(a, None)                       # the exporter only bakes objects that have animation data
         else:
             a.data.pose_position = "REST"
     if gestes:
@@ -320,7 +320,7 @@ def export_fbx_rigged(objects, path):
     bascule = bpy.data.objects.new("bascule_export", None)
     scene.collection.objects.link(bascule)
     _repere_fbx(objects, bascule)
-    retablir = modelkit._chemins_courts()           # textures embarquées, sans chemin absolu (voir modelkit)
+    retablir = modelkit._chemins_courts()           # embedded textures, no absolute path (see modelkit)
     try:
         bpy.ops.export_scene.fbx(
             filepath=str(path), use_selection=True,
@@ -332,7 +332,7 @@ def export_fbx_rigged(objects, path):
             armature_nodetype="NULL", use_armature_deform_only=False,
             bake_anim=gestes, bake_anim_use_all_bones=True, bake_anim_use_nla_strips=False,
             bake_anim_use_all_actions=True, bake_anim_force_startend_keying=True,
-            bake_anim_step=1.0, bake_anim_simplify_factor=0.0,       # une clé par image, rien de simplifié
+            bake_anim_step=1.0, bake_anim_simplify_factor=0.0,       # one key per frame, nothing simplified
             use_custom_props=False, path_mode="COPY", embed_textures=True)
     finally:
         retablir()
@@ -351,18 +351,18 @@ def export_fbx_rigged(objects, path):
 
 
 def deliver_rigged(root_ob, id, folder, renders=False, assumptions=None, batch=None, sharp_angle=50):
-    """Comme modelkit.deliver, pour une pièce à armature : <id>.blend, <id>.fbx, measures.json
-    et renders/*.png. measures.json reçoit en plus la liste des os (champ « bones »), et par
-    objet pesé : armature, os_par_sommet_max, sommets_sans_poids ; plus le champ « poses »."""
+    """Like modelkit.deliver, for a rigged piece: <id>.blend, <id>.fbx, measures.json
+    and renders/*.png. measures.json also gets the list of bones ("bones" field), and per
+    weighted object: armature, max_bones_per_vertex, unweighted_vertices; plus the "poses" field."""
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     objects = modelkit.descendants(root_ob)
     os_noms = {b.name for o in objects if o.type == "ARMATURE" for b in o.data.bones}
     doublons = sorted(os_noms & {o.name for o in objects})
-    assert not doublons, ("objet au nom d'un os : %s (Unity refuse l'avatar Humanoid : « Ambiguous Transform ») ; "
-                          "renommer l'objet, pas l'os" % ", ".join(doublons))
+    assert not doublons, ("object named like a bone: %s (Unity refuses the Humanoid avatar: \"Ambiguous Transform\"); "
+                          "rename the object, not the bone" % ", ".join(doublons))
     liens = {o: m.object for o in objects for m in o.modifiers if m.type == "ARMATURE"}
-    for o in liens:                       # modelkit._normaliser applique et retire tous les modificateurs
+    for o in liens:                       # modelkit._normaliser applies and removes every modifier
         _lier_armature(o, None)
     modelkit._normaliser(objects, sharp_angle)
     for o, arm in liens.items():
@@ -375,7 +375,7 @@ def deliver_rigged(root_ob, id, folder, renders=False, assumptions=None, batch=N
             o["max_bones_per_vertex"], o["unweighted_vertices"] = weight_report(ob)
     m["poses"] = sorted(a.name for a in bpy.data.actions if not a.get("clip"))
     m["clips"] = clips_report(objects)
-    bpy.context.preferences.filepaths.save_version = 0      # pas de fichier .blend1
+    bpy.context.preferences.filepaths.save_version = 0      # no .blend1 file
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / (id + ".blend")), compress=True)
     export_fbx_rigged(objects, folder / (id + ".fbx"))
     images = modelkit.renders(folder, objects) if renders else []
@@ -388,12 +388,12 @@ def deliver_rigged(root_ob, id, folder, renders=False, assumptions=None, batch=N
     return m
 
 
-# ------------------------------------------------------------------ contrôle
+# ------------------------------------------------------------------ check
 
 def _etat(objects, conversion, direction, bends):
-    """Tout ce qui se compare entre la scène et le FBX relu, en repère du jeu : os, vides,
-    poids, et sommets déformés au repos puis avec les os de « plis » pliés.
-    conversion : point monde Blender -> jeu ; direction : vecteur du jeu -> monde Blender."""
+    """Everything compared between the scene and the re-read FBX, in game axes: bones, empties,
+    weights, and deformed vertices at rest then with the bones of "bends" bent.
+    conversion: Blender world point -> game; direction: game vector -> Blender world."""
     bpy.context.view_layer.update()
     etat = {}
     for o in objects:
@@ -404,14 +404,14 @@ def _etat(objects, conversion, direction, bends):
             etat["poids " + o.name] = weight_report(o)
         elif o.type == "ARMATURE":
             for os_ in o.data.bones:
-                etat["os %s parent" % os_.name] = os_.parent.name if os_.parent else "-"
-                etat["os %s tête" % os_.name] = conversion(monde @ os_.head_local)
-                etat["os %s queue" % os_.name] = conversion(monde @ os_.tail_local)
+                etat["bone %s parent" % os_.name] = os_.parent.name if os_.parent else "-"
+                etat["bone %s head" % os_.name] = conversion(monde @ os_.head_local)
+                etat["bone %s tail" % os_.name] = conversion(monde @ os_.tail_local)
     armatures = [o for o in objects if o.type == "ARMATURE"]
-    for moment in ("repos", "plié"):
+    for moment in ("rest", "bent"):
         for arm in armatures:
             rest(arm)
-            for name, (toward, degrees) in bends.items() if moment == "plié" else ():
+            for name, (toward, degrees) in bends.items() if moment == "bent" else ():
                 if name in arm.pose.bones:
                     bend(arm, name, direction(toward), degrees)
         dg = bpy.context.evaluated_depsgraph_get()
@@ -425,8 +425,8 @@ def _etat(objects, conversion, direction, bends):
     return etat
 
 
-def _ecarts(a, b, noms=("scène", "FBX"), tolerance=0.001):
-    """Lignes d'écart entre deux états. Tolérance : 1 mm."""
+def _ecarts(a, b, noms=("scene", "FBX"), tolerance=0.001):
+    """Gap lines between two states. Tolerance: 1 mm."""
     erreurs = []
     for cle in sorted(set(a) | set(b)):
         p, q = a.get(cle), b.get(cle)
@@ -439,18 +439,18 @@ def _ecarts(a, b, noms=("scène", "FBX"), tolerance=0.001):
             inverses = ["xyz"[i] for i in range(len(p)) if abs(p[i]) > tolerance and abs(p[i] + q[i]) <= tolerance]
             erreurs.append("%s : %s %s, %s %s%s" % (
                 cle, noms[0], modelkit._arrondi(p), noms[1], modelkit._arrondi(q),
-                " (axe %s inversé)" % ", ".join(inverses) if inverses else ""))
+                " (axis %s flipped)" % ", ".join(inverses) if inverses else ""))
     return erreurs
 
 
 def verify(root_ob, fbx, bends=None):
-    """Compare la scène au FBX relu dans un Blender vide (la scène de travail est perdue) :
-    os, vides, sommets au repos et pliés, poids, réglages bruts du fichier, et pour chaque
-    clip : son nom, son nombre d'images et les sommets déformés à trois images.
-    plis = {os: (direction en repère du jeu, degrés)}. Renvoie la liste des écarts."""
+    """Compares the scene with the FBX re-read in an empty Blender (the working scene is lost):
+    bones, empties, vertices at rest and bent, weights, raw file settings, and for each
+    clip: its name, its frame count and the deformed vertices at three frames.
+    bends = {bone: (direction in game axes, degrees)}. Returns the list of gaps."""
     objects = modelkit.descendants(root_ob)
     scene = _etat(objects, modelkit.to_game, modelkit.to_blender, bends or {})
-    for a in clips():                 # première, milieu et dernière image de chaque clip
+    for a in clips():                 # first, middle and last frame of each clip
         debut, fin = (int(round(f)) for f in a.frame_range)
         scene["clip %s images" % a.name] = (float(fin - debut),)
         for i, pts in _sommets_clip(objects, modelkit.to_game, a, sorted({debut, (debut + fin) // 2, fin})).items():
@@ -458,45 +458,45 @@ def verify(root_ob, fbx, bends=None):
     relu = measure.measure_fbx(fbx)
     objects = list(bpy.context.scene.objects)
     fichier = _etat(objects, measure._to_unity, lambda v: Vector((-v[0], -v[2], v[1])), bends or {})
-    for a in list(bpy.data.actions):  # l'importeur nomme l'action « <objet>|<clip> »
+    for a in list(bpy.data.actions):  # the importer names the action "<object>|<clip>"
         name = a.name.split("|")[-1]
         debut, fin = (int(round(f)) for f in a.frame_range)
         fichier["clip %s images" % name] = (float(fin - debut),)
         for i, pts in _sommets_clip(objects, measure._to_unity, a, sorted({debut, (debut + fin) // 2, fin})).items():
             fichier.update({"clip %s image %d %s" % (name, i - debut, k): p for k, p in pts.items()})
     erreurs = _ecarts(scene, fichier)
-    erreurs += ["%s : %d sommets sans poids (%s)" % (cle, e[cle][1], name)
-                for name, e in (("scène", scene), ("FBX", fichier))
+    erreurs += ["%s: %d unweighted vertices (%s)" % (cle, e[cle][1], name)
+                for name, e in (("scene", scene), ("FBX", fichier))
                 for cle in e if cle.startswith("poids ") and e[cle][1]]
     brut = relu["fbx"]
     if brut["settings"] != measure.EXPECTED:
-        erreurs.append("réglages FBX : %s" % brut["settings"])
-    noms_os = {os_["name"] for os_ in relu["bones"]}      # un os a le droit d'être tourné
-    erreurs += ["rotation ou échelle dans le FBX : " + ligne for ligne in brut["non_neutral_models"]
+        erreurs.append("FBX settings: %s" % brut["settings"])
+    noms_os = {os_["name"] for os_ in relu["bones"]}      # a bone is allowed to be rotated
+    erreurs += ["rotation or scale in the FBX: " + ligne for ligne in brut["non_neutral_models"]
                 if ligne.split(" : ")[0] not in noms_os]
     if len(relu["roots"]) != 1:
-        erreurs.append("racines du FBX : %s" % relu["roots"])
+        erreurs.append("FBX roots: %s" % relu["roots"])
     return erreurs
 
 
-# ------------------------------------------------------------------ pièce de test à deux os
+# ------------------------------------------------------------------ two-bone test piece
 
-TEST_BEND = {"Os_Haut": ((0.0, 0.0, 1.0), 45.0)}        # Os_Haut plié de 45° vers +z
-_C = math.sqrt(0.5) * 0.2                              # 0,1414 m : où va la queue de Os_Haut
+TEST_BEND = {"Os_Haut": ((0.0, 0.0, 1.0), 45.0)}        # Os_Haut bent 45° toward +z
+_C = math.sqrt(0.5) * 0.2                              # 0.1414 m: where the tail of Os_Haut goes
 EXPECTED_TEST = {
     "vide Test_Os": (0.0, 0.0, 0.0), "vide Grip": (0.0, 0.30, 0.05),
-    "os Os_Bas parent": "-", "os Os_Bas tête": (0.0, 0.0, 0.0), "os Os_Bas queue": (0.0, 0.2, 0.0),
-    "os Os_Haut parent": "Os_Bas", "os Os_Haut tête": (0.0, 0.2, 0.0), "os Os_Haut queue": (0.0, 0.4, 0.0),
+    "bone Os_Bas parent": "-", "bone Os_Bas head": (0.0, 0.0, 0.0), "bone Os_Bas tail": (0.0, 0.2, 0.0),
+    "bone Os_Haut parent": "Os_Bas", "bone Os_Haut head": (0.0, 0.2, 0.0), "bone Os_Haut tail": (0.0, 0.4, 0.0),
     "poids Corps": (2, 0), "poids Plot": (1, 0), "poids Pointe": (1, 0),
-    "repos Corps 0": (0.0, 0.0, 0.0), "plié Corps 0": (0.0, 0.0, 0.0),            # le pied ne bouge pas
-    "repos Corps 145": (0.0, 0.4, 0.0), "plié Corps 145": (0.0, 0.2 + _C, _C),    # le sommet suit Os_Haut
+    "rest Corps 0": (0.0, 0.0, 0.0), "bent Corps 0": (0.0, 0.0, 0.0),            # the foot does not move
+    "rest Corps 145": (0.0, 0.4, 0.0), "bent Corps 145": (0.0, 0.2 + _C, _C),    # the vertex follows Os_Haut
 }
 
 
 def test_piece(id="Test_Os"):
-    """Pièce asymétrique à deux os, pour lire les axes après import : un cylindre debout de
-    0,10 x 0,40 x 0,10 m, deux os en chaîne le long de y, un plot côté +x sur Os_Haut, une
-    pointe vers +z sur Os_Bas, un vide Grip, et la pose « Pli_45 » (Os_Haut de 45° vers +z)."""
+    """Asymmetric two-bone piece, to read axes after import: an upright cylinder of
+    0.10 x 0.40 x 0.10 m, two chained bones along y, a knob on the +x side on Os_Haut, a
+    spike toward +z on Os_Bas, a Grip empty, and the "Pli_45" pose (Os_Haut 45° toward +z)."""
     modelkit.empty_scene()
     r = modelkit.root(id)
     profile = [(0.0, 0.0)] + [(0.05, 0.05 * i) for i in range(9)] + [(0.0, 0.4)]
@@ -518,17 +518,17 @@ def test_piece(id="Test_Os"):
 
 
 def run_test(folder, renders=False, assumptions=None, batch=None):
-    """Construit la pièce de test, la livre dans « dossier », la relit et la contrôle.
-    Arrête Blender avec le code 1 au premier écart."""
+    """Builds the test piece, delivers it into "folder", re-reads it and checks it.
+    Stops Blender with exit code 1 at the first gap."""
     r = test_piece()
     m = deliver_rigged(r, r.name, folder, renders=renders, assumptions=assumptions, batch=batch)
     scene = _etat(modelkit.descendants(r), modelkit.to_game, modelkit.to_blender, TEST_BEND)
-    erreurs = _ecarts({cle: scene.get(cle) for cle in EXPECTED_TEST}, EXPECTED_TEST, ("scène", "expected"))
+    erreurs = _ecarts({cle: scene.get(cle) for cle in EXPECTED_TEST}, EXPECTED_TEST, ("scene", "expected"))
     boites = {o["name"]: o["bbox"] for o in m["objects"]}
     if boites["Plot"]["min"][0] < 0.049 or boites["Pointe"]["max"][2] < 0.109:
-        erreurs.append("plot ou pointe du mauvais côté : %s" % boites)
+        erreurs.append("knob or spike on the wrong side: %s" % boites)
     if m["bbox"] != {"min": [-0.05, 0.0, -0.05], "max": [0.09, 0.4, 0.11], "size": [0.14, 0.4, 0.16]}:
-        erreurs.append("boîte : %s" % m["bbox"])
+        erreurs.append("bbox: %s" % m["bbox"])
     if m["poses"] != ["Pli_45"] or len(m["bones"]) != 2:
         erreurs.append("poses %s, os %s" % (m["poses"], m["bones"]))
     if [(c["name"], c["images"], c["duration_s"], c["boucle"], c["raccord_m"] < 1e-5) for c in m["clips"]] != [
@@ -540,10 +540,10 @@ def run_test(folder, renders=False, assumptions=None, batch=None):
         sys.exit(1)
     relus = sorted(a.name.split("|")[-1] for a in bpy.data.actions)
     if relus != ["Balance", "Salut"]:
-        print("AUTOTEST OS ECHEC\n  clips relus dans le FBX : %s" % relus)
+        print("AUTOTEST OS FAILED\n  clips re-read from the FBX: %s" % relus)
         sys.exit(1)
-    print("AUTOTEST OS OK : %d os, %d sommets comparés au repos et pliés, %d clips relus (%s), écart de 1 mm au plus" % (
-        len(m["bones"]), sum(1 for cle in scene if cle.startswith("repos ")), len(relus), ", ".join(relus)))
+    print("AUTOTEST OS OK: %d bones, %d vertices compared at rest and bent, %d clips re-read (%s), gap of 1 mm at most" % (
+        len(m["bones"]), sum(1 for cle in scene if cle.startswith("rest ")), len(relus), ", ".join(relus)))
     return m
 
 

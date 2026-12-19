@@ -1,9 +1,9 @@
-"""Test_Os : pièce à deux os, pour vérifier l'export à armature de Blender vers Unity.
+"""Test_Os: a two-bone piece, to check the rigged export from Blender to Unity.
 
     Blender -b --factory-startup --python-exit-code 1 --python build.py -- --renders
 
-La pièce, sa livraison et son contrôle sont dans _lib/modelkit_rig.py (piece_test, essai) :
-ce script est l'auto-test de modelkit_rig, livré ici.
+The piece, its delivery and its check live in _lib/modelkit_rig.py (test_piece, run_test):
+this script is the self-test of modelkit_rig, delivered here.
 """
 import pathlib, sys
 sys.dont_write_bytecode = True
@@ -16,10 +16,10 @@ import modelkit_rig
 ID = "Test_Os"
 BATCH = None
 ASSUMPTIONS = [
-    "Pièce de test : elle sert à lire les axes, l'échelle, les os et les poids après import.",
-    "Export par modelkit_rig.exporter_fbx_os : aucune rotation ni échelle dans le fichier, pas d'os de bout de chaîne, pas d'animation.",
-    "La queue de Os_Haut n'est pas dans le FBX (pas d'os de bout) : dans Unity elle se lit par l'axe Y local de l'os, long de 0,20 m.",
-    "La pose Pli_45 (Os_Haut plié de 45° vers +z) est une action du .blend ; elle n'est pas exportée.",
+    "Test piece: it is used to read axes, scale, bones and weights after import.",
+    "Exported by modelkit_rig.export_fbx_rigged: no rotation or scale in the file, no end bones, no animation.",
+    "The tail of Os_Haut is not in the FBX (no end bone): in Unity it is read along the bone's local Y axis, 0.20 m long.",
+    "The Pli_45 pose (Os_Haut bent 45° toward +z) is an action in the .blend; it is not exported.",
 ]
 
 args = modelkit.cli_args()
