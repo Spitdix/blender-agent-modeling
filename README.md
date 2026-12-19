@@ -103,10 +103,16 @@ Every example is one `build.py`. Run it with `blender -b --factory-startup --pyt
 
 | | |
 |---|---|
-| ![Four renders of the house example](assets/house-views.png) | **[House](skills/blender-agent-modeling/examples/house/build.py)**: gable walls extruded from one pentagon, two roof slabs computed from the slope, ridge, chimney, door and windows. 984 triangles, 4 colours, no coplanar faces. |
-| ![Four renders of the cookie example](assets/cookie-views.png) | **[Cookie](skills/blender-agent-modeling/examples/cookie/build.py)**: a lathed profile with a rounded rim and a domed top, and chips half sunk along a sunflower spiral (no randomness, same result every run). |
+| ![Four renders of the house example](assets/house-views.png) | **[House with garage](skills/blender-agent-modeling/examples/house/build.py)** ([sheet](assets/house-sheet.png)): modelled from a generated concept sheet. Main gable and garage gable extruded from pentagons, roof slabs computed from the slopes, chimney, sectional garage door, framed windows. 2,656 triangles, no coplanar faces. |
+| ![Four renders of the cookie example](assets/cookie-views.png) | **[Cookie](skills/blender-agent-modeling/examples/cookie/build.py)** ([sheet](assets/cookie-sheet.png)): one closed mesh with a wobbly rim, a darker baked edge and a bumpy dome, and 13 teardrop chips on a sunflower spiral. Sums of sines, no randomness: same result every run. |
 | ![Four renders of the axes test piece](assets/axes-test-piece-views.png) | **[Axes test piece](skills/blender-agent-modeling/examples/axes-test-piece/build.py)**: deliberately asymmetric. Import it into your engine before any series to check axes, scale and pivots. |
 | ![Four renders of the two-bone rig example](assets/two-bone-rig-views.png) | **[Two-bone rig](skills/blender-agent-modeling/examples/two-bone-rig/build.py)**: rigged export check. `modelkit_rig.verify` re-imports the FBX and compares every bone and every vertex. |
+
+## Benchmark: Sonnet, Opus and Fable
+
+Same brief, same concept sheets, one agent per model at high effort. All three deliver clean, game-ready meshes; they differ in detail, speed and cost. Protocol, numbers and the scripts each model wrote: **[BENCHMARK.md](BENCHMARK.md)**.
+
+[![Same brief, same concept, three models](assets/benchmark.png)](BENCHMARK.md)
 
 ## Engines
 
