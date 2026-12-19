@@ -1,6 +1,6 @@
 """Test_Os : pièce à deux os, pour vérifier l'export à armature de Blender vers Unity.
 
-    Blender -b --factory-startup --python-exit-code 1 --python build.py -- --rendus
+    Blender -b --factory-startup --python-exit-code 1 --python build.py -- --renders
 
 La pièce, sa livraison et son contrôle sont dans _lib/modelkit_rig.py (piece_test, essai) :
 ce script est l'auto-test de modelkit_rig, livré ici.

@@ -1,7 +1,7 @@
 """modelkit : bibliothèque commune des scripts de pièces 3D.
 
 Blender 5.3, sans interface :
-    Blender -b --factory-startup --python build.py -- --rendus
+    Blender -b --factory-startup --python build.py -- --renders
 
 REPÈRE. Tout ce qu'on passe à modelkit (positions, tailles) est en repère du jeu :
 x vers la droite, y vers le haut, z vers la sortie, en mètres.
@@ -946,7 +946,7 @@ VIEWS = {               # direction de l'objet vers la caméra, repère du jeu
 
 
 def renders(folder, objects=None, size=1024, views=None):
-    """4 vues orthographiques à la même échelle dans <dossier>/rendus/ :
+    """4 vues orthographiques à la même échelle dans <dossier>/renders/ :
     face.png, profil.png, dessus.png, trois-quarts.png ; ou les vues données ({nom: direction de
     l'objet vers la caméra, repère du jeu})."""
     s = bpy.context.scene
@@ -1019,8 +1019,8 @@ def renders(folder, objects=None, size=1024, views=None):
 
 
 def deliver(root_ob, id, folder, renders=False, assumptions=None, batch=None, sharp_angle=50):
-    """Finit la pièce et écrit dans <dossier> : <id>.blend, <id>.fbx, mesures.json,
-    et rendus/*.png si demandé. Applique lissage, modificateurs, échelle et rotation.
+    """Finit la pièce et écrit dans <dossier> : <id>.blend, <id>.fbx, measures.json,
+    et renders/*.png si demandé. Applique lissage, modificateurs, échelle et rotation.
     angle_vif : au-delà de cet angle entre deux faces, l'arête reste vive (par objet :
     ob["angle_vif"] = 30)."""
     folder = pathlib.Path(folder)
@@ -1043,7 +1043,7 @@ def deliver(root_ob, id, folder, renders=False, assumptions=None, batch=None, sh
 
 
 def cli_args(**options):
-    """Lit ce qui suit « -- » : --rendus, plus une option par mot-clé (valeur par défaut
+    """Lit ce qui suit « -- » : --renders, plus une option par mot-clé (valeur par défaut
     donnée). Exemple : args = modelkit.cli_args(taille="2x2") lit « -- --taille 3x2 »."""
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()

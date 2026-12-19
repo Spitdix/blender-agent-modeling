@@ -244,7 +244,7 @@ def _sommets_clip(objects, conversion, action, images):
 
 
 def clips_report(objects, conversion=None):
-    """Pour mesures.json : nom, images, durée, boucle et raccord de chaque clip. raccord_m = plus
+    """Pour measures.json : nom, images, durée, boucle et raccord de chaque clip. raccord_m = plus
     grand écart d'un sommet entre la première et la dernière image (0 attendu pour une boucle)."""
     sortie = []
     for a in clips():
@@ -351,8 +351,8 @@ def export_fbx_rigged(objects, path):
 
 
 def deliver_rigged(root_ob, id, folder, renders=False, assumptions=None, batch=None, sharp_angle=50):
-    """Comme modelkit.deliver, pour une pièce à armature : <id>.blend, <id>.fbx, mesures.json
-    et rendus/*.png. mesures.json reçoit en plus la liste des os (champ « os »), et par
+    """Comme modelkit.deliver, pour une pièce à armature : <id>.blend, <id>.fbx, measures.json
+    et renders/*.png. measures.json reçoit en plus la liste des os (champ « bones »), et par
     objet pesé : armature, os_par_sommet_max, sommets_sans_poids ; plus le champ « poses »."""
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)

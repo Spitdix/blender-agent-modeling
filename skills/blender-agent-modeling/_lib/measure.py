@@ -3,7 +3,7 @@
 Usage :
     Blender -b --factory-startup --python measure.py -- <piece.fbx> <sortie.json>
 
-Le JSON a le format de mesures.json (repère du jeu, mètres), plus un bloc « fbx » :
+Le JSON a le format de measures.json (repère du jeu, mètres), plus un bloc « fbx » :
 réglages d'axes lus dans le fichier et objets dont la rotation ou l'échelle ne sont pas neutres.
 Les positions sont celles que Unity donnera à l'import (voir modelkit.export_fbx).
 """
