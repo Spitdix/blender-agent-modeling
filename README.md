@@ -7,7 +7,7 @@
 [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-8A2BE2.svg)](https://docs.claude.com/en/docs/claude-code/skills)
 [![check](https://github.com/Spitdix/blender-agent-modeling/actions/workflows/check.yml/badge.svg)](https://github.com/Spitdix/blender-agent-modeling/actions/workflows/check.yml)
 
-![Front, side, top and three-quarter renders of the axes test piece, produced automatically by the skill](assets/axes-test-piece-views.png)
+![Front, side, top and three-quarter renders of the house example, produced automatically by the skill](assets/house-views.png)
 
 Most AI-to-3D tools hand you a mesh you cannot edit. This skill has Claude write **one Python script per model** that rebuilds it from scratch in headless Blender. The script **measures** the result and **renders four views**. Then **another agent re-measures the exported FBX** before the model is accepted. Each model leaves a lesson in a knowledge file, so the next one goes faster.
 
@@ -94,12 +94,19 @@ skills/blender-agent-modeling/
   _lib/modelkit.py      shapes, materials, measures, renders, FBX export, self-test
   _lib/modelkit_rig.py  armatures, weights, poses, animation clips, rigged export
   _lib/measure.py       re-measures any FBX in an empty Blender
-  examples/             axes test piece, two-bone rig
+  examples/             house, cookie, axes test piece, two-bone rig
 ```
 
-| Two-bone rig example | |
+## Examples
+
+Every example is one `build.py`. Run it with `blender -b --factory-startup --python-exit-code 1 --python build.py -- --renders`.
+
+| | |
 |---|---|
-| ![Four renders of the two-bone rig example](assets/two-bone-rig-views.png) | Rigged export check: two bones, rigid weights, a pose kept in the `.blend`. `modelkit_rig.verify` re-imports the FBX and compares every bone and every vertex. |
+| ![Four renders of the house example](assets/house-views.png) | **[House](skills/blender-agent-modeling/examples/house/build.py)**: gable walls extruded from one pentagon, two roof slabs computed from the slope, ridge, chimney, door and windows. 984 triangles, 4 colours, no coplanar faces. |
+| ![Four renders of the cookie example](assets/cookie-views.png) | **[Cookie](skills/blender-agent-modeling/examples/cookie/build.py)**: a lathed profile with a rounded rim and a domed top, and chips half sunk along a sunflower spiral (no randomness, same result every run). |
+| ![Four renders of the axes test piece](assets/axes-test-piece-views.png) | **[Axes test piece](skills/blender-agent-modeling/examples/axes-test-piece/build.py)**: deliberately asymmetric. Import it into your engine before any series to check axes, scale and pivots. |
+| ![Four renders of the two-bone rig example](assets/two-bone-rig-views.png) | **[Two-bone rig](skills/blender-agent-modeling/examples/two-bone-rig/build.py)**: rigged export check. `modelkit_rig.verify` re-imports the FBX and compares every bone and every vertex. |
 
 ## Engines
 

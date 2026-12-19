@@ -210,7 +210,7 @@ _AXES = {  # game axis -> rotation that lays Blender's Z axis onto it
 
 
 def cylinder(name, radius, height, axis="y", center=None, base=None, top_radius=None,
-             arrondi=None, vertices=24, segments=2, mat=None, parent=None):
+             rounding=None, vertices=24, segments=2, mat=None, parent=None):
     """Rounded cylinder (truncated cone if top_radius), along game axis x, y or z.
 
     height: length along the axis. center: middle of the axis; or base: centre of the
@@ -225,7 +225,7 @@ def cylinder(name, radius, height, axis="y", center=None, base=None, top_radius=
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=vertices,
                           radius1=radius, radius2=haut, depth=height)
-    r = 0.05 * min(2 * min(radius, haut), height) if arrondi is None else arrondi
+    r = 0.05 * min(2 * min(radius, haut), height) if rounding is None else rounding
     _biseau_bm(bm, r, segments, math.radians(40))
     bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=_AXES[axis], verts=bm.verts[:])
     return _objet(name, bm, center, mat, parent)
@@ -1036,7 +1036,7 @@ def deliver(root_ob, id, folder, renders=False, assumptions=None, batch=None, sh
     (folder / "measures.json").write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n",
                                           encoding="utf-8")
     b = m["bbox"]
-    print("LIVRE %s : %s m, %d triangles, %d objets, %d vides" % (
+    print("DELIVERED %s: %s m, %d triangles, %d objects, %d empties" % (
         id, " x ".join("%.3f" % c for c in b["size"]) if b else "-", m["triangles"],
         len(m["objects"]), len(m["empties"])))
     return m
@@ -1063,9 +1063,9 @@ def _autotest():
     empty_scene()
     r = root("Test")
     box("Bloc", (1.0, 2.0, 3.0), mat="ivory", parent=r)                 # 1 x 2 x 3 m, on the ground
-    box("Plot", (0.2, 0.2, 0.2), center=(0.7, 0.1, 1.7), mat="brass", parent=r)  # +x, +z side
+    box("Knob", (0.2, 0.2, 0.2), center=(0.7, 0.1, 1.7), mat="brass", parent=r)  # +x, +z side
     cylinder("Axe", 0.1, 0.5, axis="z", base=(-0.3, 2.1, 0.0), mat="brown", parent=r)
-    extrude("Fleche", [(-0.2, 0.0), (0.2, 0.0), (0.0, 0.3), (0.0, 0.1)], 0.1,
+    extrude("Arrow", [(-0.2, 0.0), (0.2, 0.0), (0.0, 0.3), (0.0, 0.1)], 0.1,
              base=(0.0, 2.0, 0.0), mat="dark_brown", parent=r)   # concave, on the block
     plaque = mesh("Plaque", [(-0.1, 2.0, 1.0), (0.1, 2.0, 1.0), (0.1, 2.0, 1.2), (-0.1, 2.0, 1.2),
                                  (-0.1, 2.05, 1.0), (0.1, 2.05, 1.0), (0.1, 2.05, 1.2), (-0.1, 2.05, 1.2)],

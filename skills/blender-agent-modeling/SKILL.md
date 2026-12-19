@@ -26,7 +26,7 @@ Everything passed to `modelkit` is in **game axes: x right, y up, z forward, met
 ## One model
 
 1. **Brief**: write `<family>/<ID>/brief.md` from `BRIEF-TEMPLATE.md`. Every dimension cites its source (design doc, game code, reference). Report contradictions to the user before modeling; what the game code enforces wins.
-2. **Script**: write `<family>/<ID>/build.py`. Dimensions go in a `DIMS` dict at the top, each with its source in a comment. Values taken without a source go in `ASSUMPTIONS`. Start from `examples/axes-test-piece/build.py`.
+2. **Script**: write `<family>/<ID>/build.py`. Dimensions go in a `DIMS` dict at the top, each with its source in a comment. Values taken without a source go in `ASSUMPTIONS`. Start from `examples/house/build.py` (several parts, computed shapes) or `examples/axes-test-piece/build.py` (minimal).
 3. **Run**, from the model's folder:
    `$BLENDER -b --factory-startup --python-exit-code 1 --python build.py -- --renders`
    It writes `<ID>.blend`, `<ID>.fbx`, `measures.json` and `renders/` (front, side, top, three-quarter). A non-zero exit code is a failure: read the error.

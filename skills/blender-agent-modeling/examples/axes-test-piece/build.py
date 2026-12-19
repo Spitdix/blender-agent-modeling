@@ -12,7 +12,7 @@ LIB = next(p / "_lib" for p in HERE.parents if (p / "_lib" / "modelkit.py").is_f
 sys.path.insert(0, str(LIB))
 import modelkit  # noqa: E402
 
-ID = "Temoin_Axes"
+ID = "Axes_Test"
 DIMS = {                       # metres, game axes (x right, y up, z forward)
     "base_plate": (2.0, 0.2, 1.0),   # 2 x 1 cases
     "post_radius": 0.15,
@@ -24,18 +24,18 @@ def build():
     modelkit.empty_scene()
     root = modelkit.root(ID)
     h = DIMS["base_plate"][1]
-    modelkit.box("Socle", DIMS["base_plate"], mat="ivory", parent=root)
+    modelkit.box("Base", DIMS["base_plate"], mat="ivory", parent=root)
     # Arrow: triangular prism on the base plate, pointing toward +z.
     bas, haut = h, h + 0.1
-    modelkit.mesh("Fleche", [
+    modelkit.mesh("Arrow", [
         (-0.25, bas, -0.10), (0.25, bas, -0.10), (0.0, bas, 0.45),
         (-0.25, haut, -0.10), (0.25, haut, -0.10), (0.0, haut, 0.45),
     ], [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)],
         mat="brown", parent=root)
-    modelkit.cylinder("Plot", DIMS["post_radius"], DIMS["post_height"], base=(0.7, h, 0.0),
+    modelkit.cylinder("Knob", DIMS["post_radius"], DIMS["post_height"], base=(0.7, h, 0.0),
                    mat="brass", parent=root)
     # Moving part: its pivot is on its hinge, not at its centre.
-    volet = modelkit.box("Volet", (0.4, 0.3, 0.06), center=(-0.5, 0.45, 0.20),
+    volet = modelkit.box("Flap", (0.4, 0.3, 0.06), center=(-0.5, 0.45, 0.20),
                         mat="sky_blue", parent=root)
     modelkit.set_origin(volet, (-0.5, 0.30, 0.20))
     modelkit.empty("Port_Out_0", (-0.5, 0.70, 0.5), parent=root)

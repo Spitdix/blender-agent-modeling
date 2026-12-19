@@ -382,7 +382,7 @@ def deliver_rigged(root_ob, id, folder, renders=False, assumptions=None, batch=N
     m["files"] = {"blend": id + ".blend", "fbx": id + ".fbx", "renders": images}
     (folder / "measures.json").write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n",
                                           encoding="utf-8")
-    print("LIVRE %s : %s m, %d triangles, %d objets, %d vides, %d os, %d clips" % (
+    print("DELIVERED %s: %s m, %d triangles, %d objects, %d empties, %d bones, %d clips" % (
         id, " x ".join("%.3f" % c for c in m["bbox"]["size"]), m["triangles"],
         len(m["objects"]), len(m["empties"]), len(m["bones"]), len(m["clips"])))
     return m
@@ -481,39 +481,39 @@ def verify(root_ob, fbx, bends=None):
 
 # ------------------------------------------------------------------ two-bone test piece
 
-TEST_BEND = {"Os_Haut": ((0.0, 0.0, 1.0), 45.0)}        # Os_Haut bent 45° toward +z
-_C = math.sqrt(0.5) * 0.2                              # 0.1414 m: where the tail of Os_Haut goes
+TEST_BEND = {"Bone_Upper": ((0.0, 0.0, 1.0), 45.0)}        # Bone_Upper bent 45° toward +z
+_C = math.sqrt(0.5) * 0.2                              # 0.1414 m: where the tail of Bone_Upper goes
 EXPECTED_TEST = {
-    "vide Test_Os": (0.0, 0.0, 0.0), "vide Grip": (0.0, 0.30, 0.05),
-    "bone Os_Bas parent": "-", "bone Os_Bas head": (0.0, 0.0, 0.0), "bone Os_Bas tail": (0.0, 0.2, 0.0),
-    "bone Os_Haut parent": "Os_Bas", "bone Os_Haut head": (0.0, 0.2, 0.0), "bone Os_Haut tail": (0.0, 0.4, 0.0),
-    "poids Corps": (2, 0), "poids Plot": (1, 0), "poids Pointe": (1, 0),
-    "rest Corps 0": (0.0, 0.0, 0.0), "bent Corps 0": (0.0, 0.0, 0.0),            # the foot does not move
-    "rest Corps 145": (0.0, 0.4, 0.0), "bent Corps 145": (0.0, 0.2 + _C, _C),    # the vertex follows Os_Haut
+    "vide Two_Bone_Test": (0.0, 0.0, 0.0), "vide Grip": (0.0, 0.30, 0.05),
+    "bone Bone_Lower parent": "-", "bone Bone_Lower head": (0.0, 0.0, 0.0), "bone Bone_Lower tail": (0.0, 0.2, 0.0),
+    "bone Bone_Upper parent": "Bone_Lower", "bone Bone_Upper head": (0.0, 0.2, 0.0), "bone Bone_Upper tail": (0.0, 0.4, 0.0),
+    "poids Body": (2, 0), "poids Knob": (1, 0), "poids Spike": (1, 0),
+    "rest Body 0": (0.0, 0.0, 0.0), "bent Body 0": (0.0, 0.0, 0.0),            # the foot does not move
+    "rest Body 145": (0.0, 0.4, 0.0), "bent Body 145": (0.0, 0.2 + _C, _C),    # the vertex follows Bone_Upper
 }
 
 
-def test_piece(id="Test_Os"):
+def test_piece(id="Two_Bone_Test"):
     """Asymmetric two-bone piece, to read axes after import: an upright cylinder of
-    0.10 x 0.40 x 0.10 m, two chained bones along y, a knob on the +x side on Os_Haut, a
-    spike toward +z on Os_Bas, a Grip empty, and the "Pli_45" pose (Os_Haut 45° toward +z)."""
+    0.10 x 0.40 x 0.10 m, two chained bones along y, a knob on the +x side on Bone_Upper, a
+    spike toward +z on Bone_Lower, a Grip empty, and the "Bend_45" pose (Bone_Upper 45° toward +z)."""
     modelkit.empty_scene()
     r = modelkit.root(id)
     profile = [(0.0, 0.0)] + [(0.05, 0.05 * i) for i in range(9)] + [(0.0, 0.4)]
-    corps = modelkit.lathe("Corps", profile, vertices=16, mat="ivory", parent=r)
-    plot = modelkit.box("Plot", (0.04, 0.04, 0.04), center=(0.07, 0.30, 0.0), mat="red", parent=r)
-    pointe = modelkit.lathe("Pointe", [(0.02, 0.0), (0.0, 0.06)], axis="z", center=(0.0, 0.10, 0.05),
+    corps = modelkit.lathe("Body", profile, vertices=16, mat="ivory", parent=r)
+    plot = modelkit.box("Knob", (0.04, 0.04, 0.04), center=(0.07, 0.30, 0.0), mat="red", parent=r)
+    pointe = modelkit.lathe("Spike", [(0.02, 0.0), (0.0, 0.06)], axis="z", center=(0.0, 0.10, 0.05),
                         vertices=8, mat="sky_blue", parent=r)
     modelkit.empty("Grip", (0.0, 0.30, 0.05), parent=r)
-    arm = armature("Squelette", [("Os_Bas", None, (0.0, 0.0, 0.0), (0.0, 0.2, 0.0)),
-                                 ("Os_Haut", "Os_Bas", (0.0, 0.2, 0.0), (0.0, 0.4, 0.0))], parent=r)
+    arm = armature("Squelette", [("Bone_Lower", None, (0.0, 0.0, 0.0), (0.0, 0.2, 0.0)),
+                                 ("Bone_Upper", "Bone_Lower", (0.0, 0.2, 0.0), (0.0, 0.4, 0.0))], parent=r)
     weight(corps, arm)                   # poids lisses autour de l'articulation
-    weight(plot, arm, "Os_Haut")
-    weight(pointe, arm, "Os_Bas")
-    pose(arm, "Pli_45", TEST_BEND)
-    animate(arm, "Balance", [(0, []), (0.5, [("Os_Haut", (0.0, 0.0, 1.0), 30.0)]), (1.0, [])], loop=True)
-    animate(arm, "Salut", [(0, []), (0.4, [("Os_Bas", "pas", (0.0, 0.05, 0.0)), ("Os_Haut", (1.0, 0.0, 0.0), 60.0),
-                                         ("Os_Haut", "roulis", 20.0)])])
+    weight(plot, arm, "Bone_Upper")
+    weight(pointe, arm, "Bone_Lower")
+    pose(arm, "Bend_45", TEST_BEND)
+    animate(arm, "Sway", [(0, []), (0.5, [("Bone_Upper", (0.0, 0.0, 1.0), 30.0)]), (1.0, [])], loop=True)
+    animate(arm, "Wave", [(0, []), (0.4, [("Bone_Lower", "pas", (0.0, 0.05, 0.0)), ("Bone_Upper", (1.0, 0.0, 0.0), 60.0),
+                                         ("Bone_Upper", "roulis", 20.0)])])
     return r
 
 
@@ -525,21 +525,21 @@ def run_test(folder, renders=False, assumptions=None, batch=None):
     scene = _etat(modelkit.descendants(r), modelkit.to_game, modelkit.to_blender, TEST_BEND)
     erreurs = _ecarts({cle: scene.get(cle) for cle in EXPECTED_TEST}, EXPECTED_TEST, ("scene", "expected"))
     boites = {o["name"]: o["bbox"] for o in m["objects"]}
-    if boites["Plot"]["min"][0] < 0.049 or boites["Pointe"]["max"][2] < 0.109:
+    if boites["Knob"]["min"][0] < 0.049 or boites["Spike"]["max"][2] < 0.109:
         erreurs.append("knob or spike on the wrong side: %s" % boites)
     if m["bbox"] != {"min": [-0.05, 0.0, -0.05], "max": [0.09, 0.4, 0.11], "size": [0.14, 0.4, 0.16]}:
         erreurs.append("bbox: %s" % m["bbox"])
-    if m["poses"] != ["Pli_45"] or len(m["bones"]) != 2:
+    if m["poses"] != ["Bend_45"] or len(m["bones"]) != 2:
         erreurs.append("poses %s, os %s" % (m["poses"], m["bones"]))
     if [(c["name"], c["images"], c["duration_s"], c["boucle"], c["raccord_m"] < 1e-5) for c in m["clips"]] != [
-            ("Balance", 30, 1.0, True, True), ("Salut", 12, 0.4, False, False)]:
+            ("Sway", 30, 1.0, True, True), ("Wave", 12, 0.4, False, False)]:
         erreurs.append("clips : %s" % m["clips"])
     erreurs += verify(r, pathlib.Path(folder) / (r.name + ".fbx"), TEST_BEND)
     if erreurs:
         print("AUTOTEST OS ECHEC\n  " + "\n  ".join(erreurs))
         sys.exit(1)
     relus = sorted(a.name.split("|")[-1] for a in bpy.data.actions)
-    if relus != ["Balance", "Salut"]:
+    if relus != ["Sway", "Wave"]:
         print("AUTOTEST OS FAILED\n  clips re-read from the FBX: %s" % relus)
         sys.exit(1)
     print("AUTOTEST OS OK: %d bones, %d vertices compared at rest and bent, %d clips re-read (%s), gap of 1 mm at most" % (
