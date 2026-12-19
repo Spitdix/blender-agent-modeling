@@ -1,0 +1,27 @@
+name: check
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Python syntax
+        run: python -m py_compile skills/blender-agent-modeling/_lib/*.py skills/blender-agent-modeling/examples/*/build.py
+      - name: No absolute home paths
+        run: "! grep -rnE '/(Users|home)/[A-Za-z]' --include='*.py' --include='*.md' --include='*.json' ."
+      - name: No PNG metadata
+        run: |
+          python - <<'EOF'
+          import glob, struct, sys
+          bad = []
+          for f in glob.glob("**/*.png", recursive=True):
+              b = open(f, "rb").read(); i = 8
+              while i < len(b):
+                  n, t = struct.unpack(">I4s", b[i:i + 8])
+                  if t in (b"tEXt", b"iTXt", b"zTXt", b"eXIf"): bad.append(f)
+                  i += 12 + n
+          sys.exit("metadata in: %s" % sorted(set(bad)) if bad else 0)
+          EOF

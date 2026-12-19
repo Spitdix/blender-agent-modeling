@@ -1,0 +1,15 @@
+{
+  "name": "blender-agent-modeling",
+  "owner": {
+    "name": "Spitdix",
+    "url": "https://github.com/Spitdix"
+  },
+  "plugins": [
+    {
+      "name": "blender-agent-modeling",
+      "description": "Let Claude model game-ready 3D assets in Blender: one Python script per model, automatic measurements and renders, and an independent check of the exported FBX.",
+      "source": "./",
+      "category": "development"
+    }
+  ]
+}

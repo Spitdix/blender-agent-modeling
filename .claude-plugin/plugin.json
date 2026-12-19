@@ -1,0 +1,22 @@
+{
+  "name": "blender-agent-modeling",
+  "version": "0.1.0",
+  "description": "Let Claude model game-ready 3D assets in Blender: one Python script per model, automatic measurements and renders, and an independent check of the exported FBX.",
+  "author": {
+    "name": "Spitdix",
+    "url": "https://github.com/Spitdix"
+  },
+  "homepage": "https://github.com/Spitdix/blender-agent-modeling",
+  "repository": "https://github.com/Spitdix/blender-agent-modeling",
+  "license": "MIT",
+  "keywords": [
+    "blender",
+    "3d",
+    "modeling",
+    "gamedev",
+    "unity",
+    "fbx",
+    "procedural",
+    "agents"
+  ]
+}
