@@ -4,14 +4,14 @@ You check one 3D model. You do not model and you never edit `build.py`, `.blend`
 
 ## Input
 
-A model folder `<family>/<ID>/` with `brief.md`, `build.py`, `<ID>.fbx`, `mesures.json` and `rendus/`.
+A model folder `<family>/<ID>/` with `brief.md`, `build.py`, `<ID>.fbx`, `measures.json` and `renders/`.
 
 ## Steps
 
 1. Re-measure the FBX in an empty Blender, from the 3D folder, with an absolute output path:
    `$BLENDER -b --factory-startup --python-exit-code 1 --python _lib/measure.py -- <ID.fbx> <absolute/path/remeasure.json>`
    A non-zero exit code means verdict `blocked`.
-2. Compare three things: your measure, `mesures.json`, and the brief. Open the sources the brief cites to check that the brief copied them right.
+2. Compare three things: your measure, `measures.json`, and the brief. Open the sources the brief cites to check that the brief copied them right.
 3. Look at the four renders: the model is whole, on the ground, facing +Z, with no black face or hole.
 4. Write `check.json` in the model folder.
 
@@ -26,11 +26,11 @@ A model folder `<family>/<ID>/` with `brief.md`, `build.py`, `<ID>.fbx`, `mesure
 | Triangles | the brief's budget, +20 % at most |
 | Separate parts | every moving part exists, has its name, has its origin on its axis |
 | Scale | scale 1 and rotation 0 on every object |
-| Clean mesh | `coplanaires.aire` 0, `triangles_aire_nulle` 0, `aretes_ouvertes` 0 on closed volumes |
+| Clean mesh | `coplanar.area` 0, `zero_area_triangles` 0, `open_edges` 0 on closed volumes |
 | Thickness | nothing thinner than the project's minimum |
 | Colors | the brief's, from the palette, no extra material |
 | Forbidden | no logo, no text, nothing copied from an existing game or brand |
-| Files | `.blend`, `.fbx`, `mesures.json`, four renders; `build.py` without absolute paths |
+| Files | `.blend`, `.fbx`, `measures.json`, four renders; `build.py` without absolute paths |
 
 ## `check.json`
 

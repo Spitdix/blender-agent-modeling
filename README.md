@@ -69,19 +69,19 @@ import modelkit as mk                     # the skill copies the library into <y
 HERE = pathlib.Path(__file__).resolve().parent
 
 def build():
-    mk.scene_vide()                       # empty scene, metres
-    root = mk.racine("Crate")             # empty at the origin = pivot, on the ground
-    mk.boite("Body", (0.6, 0.6, 0.6), rayon=0.03, mat="wood", parent=root)
-    mk.boite("Band", (0.62, 0.06, 0.62), base=(0, 0.27, 0), rayon=0.01, mat="brass", parent=root)
-    mk.vide("Handle_L", (-0.31, 0.45, 0.0), parent=root)   # attachment point for the engine
+    mk.empty_scene()                      # empty scene, metres
+    root = mk.root("Crate")               # empty at the origin = pivot, on the ground
+    mk.box("Body", (0.6, 0.6, 0.6), radius=0.03, mat="wood", parent=root)
+    mk.box("Band", (0.62, 0.06, 0.62), base=(0, 0.27, 0), radius=0.01, mat="brass", parent=root)
+    mk.empty("Handle_L", (-0.31, 0.45, 0.0), parent=root)  # attachment point for the engine
     return root
 
-args = mk.arguments()                     # reads --rendus
-m = mk.livrer(build(), "Crate", dossier=HERE, rendus=args.rendus)
-assert m["triangles"] <= 500 and m["coplanaires"]["aire"] == 0
+args = mk.cli_args()                      # reads --renders
+m = mk.deliver(build(), "Crate", folder=HERE, renders=args.renders)
+assert m["triangles"] <= 500 and m["coplanar"]["area"] == 0
 ```
 
-Positions are in game axes: x right, y up, z forward, in metres. The library speaks French (`boite` = box, `livrer` = deliver). Claude reads it fine; the cheat sheet in [`SKILL.md`](skills/blender-agent-modeling/SKILL.md) translates every function.
+Positions are in game axes: x right, y up, z forward, in metres. Every function is listed in the cheat sheet in [`SKILL.md`](skills/blender-agent-modeling/SKILL.md). Docstrings and comments are still in French: translations are welcome.
 
 ## What's inside
 
@@ -99,11 +99,11 @@ skills/blender-agent-modeling/
 
 | Two-bone rig example | |
 |---|---|
-| ![Four renders of the two-bone rig example](assets/two-bone-rig-views.png) | Rigged export check: two bones, rigid weights, a pose kept in the `.blend`. `modelkit_rig.controler` re-imports the FBX and compares every bone and every vertex. |
+| ![Four renders of the two-bone rig example](assets/two-bone-rig-views.png) | Rigged export check: two bones, rigid weights, a pose kept in the `.blend`. `modelkit_rig.verify` re-imports the FBX and compares every bone and every vertex. |
 
 ## Engines
 
-Unity is verified with default import settings. For Godot, Unreal or anything else, build `examples/axes-test-piece`, import it, and check that the arrow points to +Z and the tall post is on +X. If it does not, adjust `exporter_fbx` in one place.
+Unity is verified with default import settings. For Godot, Unreal or anything else, build `examples/axes-test-piece`, import it, and check that the arrow points to +Z and the tall post is on +X. If it does not, adjust `export_fbx` in one place.
 
 ## FAQ
 
@@ -115,7 +115,7 @@ Unity is verified with default import settings. For Godot, Unreal or anything el
 
 ## Roadmap
 
-- English API (aliases first): good first issue.
+- English docstrings and comments: good first issue.
 - Export presets checked in Godot and Unreal, plus glTF.
 - CI that runs the Blender self-test.
 

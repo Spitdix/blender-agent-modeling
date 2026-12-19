@@ -4,7 +4,7 @@ Thanks for helping. Small, focused pull requests are easiest to review.
 
 ## Good first issues
 
-- **English API**: add English aliases (`box = boite`, `deliver = livrer`...) in `modelkit.py`, keep the French names working.
+- **English docs**: translate docstrings and comments in `_lib/` (the API itself is already in English).
 - **Engine presets**: build `examples/axes-test-piece`, import it into Godot or Unreal, report what you see.
 - **Knowledge**: a recipe or a pitfall for `KNOWLEDGE.md`, with the script excerpt that proves it.
 
